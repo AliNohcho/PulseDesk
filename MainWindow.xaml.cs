@@ -81,8 +81,10 @@ namespace PulseDesk
         private readonly ObservableCollection<TopProcViewItem> _topProcItems = new ObservableCollection<TopProcViewItem>();
 
         private Forms.NotifyIcon _trayIcon;
+        private Forms.ContextMenuStrip _trayMenu;
         private Forms.ToolStripMenuItem _trayGhostMenuItem;
         private Forms.ToolStripMenuItem _trayMonitorMenuItem;
+        private Forms.ToolStripMenuItem _trayLangMenuItem;
         private System.Drawing.Icon _generatedTrayIcon;
         private HwndSource _hwndSource;
         private bool _hotkeyRegistered;
@@ -124,6 +126,8 @@ namespace PulseDesk
         // Multi-column layout, widget sizing & drag-reorder state
         private readonly Dictionary<string, Border> _moduleCards = new Dictionary<string, Border>();
         private readonly Dictionary<string, StackPanel> _cardEditBars = new Dictionary<string, StackPanel>();
+        private readonly Dictionary<string, Button> _cardUpBtns = new Dictionary<string, Button>();
+        private readonly Dictionary<string, Button> _cardDownBtns = new Dictionary<string, Button>();
         private readonly Dictionary<string, Button> _cardSizeBtns = new Dictionary<string, Button>();
         private readonly Dictionary<string, Button> _cardSpanBtns = new Dictionary<string, Button>();
         private readonly List<StackPanel> _columnPanels = new List<StackPanel>();
@@ -220,10 +224,10 @@ namespace PulseDesk
                 Visibility = Visibility.Collapsed
             };
 
-            var btnUp = MakeMicroToolBtn("\u25B2", "Monter le widget", delegate { MoveWidgetOrder(id, -1, false); });
-            var btnDown = MakeMicroToolBtn("\u25BC", "Descendre le widget", delegate { MoveWidgetOrder(id, 1, false); });
-            var btnSize = MakeMicroToolBtn("M", "Taille du widget : Petit (S) / Normal (M) / Grand (L)", delegate { CycleWidgetSize(id); });
-            var btnSpan = MakeMicroToolBtn("1c", "Largeur : 1 colonne ou Pleine largeur", delegate { ToggleWidgetSpan(id); });
+            var btnUp = MakeMicroToolBtn("\u25B2", Loc.Get("tip_card_up"), delegate { MoveWidgetOrder(id, -1, false); });
+            var btnDown = MakeMicroToolBtn("\u25BC", Loc.Get("tip_card_down"), delegate { MoveWidgetOrder(id, 1, false); });
+            var btnSize = MakeMicroToolBtn("M", Loc.Get("tip_card_size"), delegate { CycleWidgetSize(id); });
+            var btnSpan = MakeMicroToolBtn(Loc.Get("span_1col"), Loc.Get("tip_card_span"), delegate { ToggleWidgetSpan(id); });
 
             bar.Children.Add(btnUp);
             bar.Children.Add(btnDown);
@@ -231,6 +235,8 @@ namespace PulseDesk
             bar.Children.Add(btnSpan);
 
             _cardEditBars[id] = bar;
+            _cardUpBtns[id] = btnUp;
+            _cardDownBtns[id] = btnDown;
             _cardSizeBtns[id] = btnSize;
             _cardSpanBtns[id] = btnSpan;
             return bar;
@@ -263,6 +269,7 @@ namespace PulseDesk
         {
             InitHwndHooksAndFlags();
             InitTrayIcon();
+            ApplyLocalization();
             SyncControlsFromConfig();
             ApplyConfigToUi();
 
@@ -682,14 +689,14 @@ namespace PulseDesk
         {
             switch (id)
             {
-                case "weather": return "Météo";
-                case "peripherals": return "Batteries";
-                case "cpu": return "CPU";
-                case "ram": return "RAM";
-                case "gpu": return "GPU";
-                case "network": return "Réseau";
-                case "audio": return "Audio";
-                case "clock": return "Horloge";
+                case "weather": return Loc.Get("mod_weather");
+                case "peripherals": return Loc.Get("mod_peripherals");
+                case "cpu": return Loc.Get("mod_cpu");
+                case "ram": return Loc.Get("mod_ram");
+                case "gpu": return Loc.Get("mod_gpu");
+                case "network": return Loc.Get("mod_network");
+                case "audio": return Loc.Get("mod_audio");
+                case "clock": return Loc.Get("mod_clock_short");
                 default: return id;
             }
         }
@@ -1054,19 +1061,34 @@ namespace PulseDesk
         private void InitTrayIcon()
         {
             _generatedTrayIcon = CreateVectorTrayIcon(GetAccentColor(_config.AccentTheme));
+            _trayMenu = new Forms.ContextMenuStrip();
+            _trayMenu.Opening += delegate
+            {
+                PopulateTrayMonitorSubmenu();
+                PopulateTrayLanguageSubmenu();
+            };
+
             _trayIcon = new Forms.NotifyIcon
             {
                 Icon = _generatedTrayIcon,
-                Text = "PulseDesk — Widget & Barre PC",
+                Text = Loc.Get("tray_tooltip"),
+                ContextMenuStrip = _trayMenu,
                 Visible = true
             };
+            _trayIcon.DoubleClick += delegate { ToggleWidgetVisibility(); };
+            RebuildTrayMenu();
+        }
 
-            var menu = new Forms.ContextMenuStrip();
-            menu.Items.Add("Afficher / Masquer (Alt+P)", null, delegate { ToggleWidgetVisibility(); });
-            menu.Items.Add("Mode Widget", null, delegate { SetDisplayMode(DisplayModeKind.Widget); });
-            menu.Items.Add("Mode Compact", null, delegate { SetDisplayMode(DisplayModeKind.Compact); });
-            menu.Items.Add("Mode Barre des tâches", null, delegate { SetDisplayMode(DisplayModeKind.TaskbarBar); });
-            menu.Items.Add("Barre scindée (Gauche + Droite)", null, delegate
+        private void RebuildTrayMenu()
+        {
+            if (_trayMenu == null) return;
+            _trayMenu.Items.Clear();
+
+            _trayMenu.Items.Add(Loc.Get("tray_toggle"), null, delegate { ToggleWidgetVisibility(); });
+            _trayMenu.Items.Add(Loc.Get("tray_mode_widget"), null, delegate { SetDisplayMode(DisplayModeKind.Widget); });
+            _trayMenu.Items.Add(Loc.Get("tray_mode_compact"), null, delegate { SetDisplayMode(DisplayModeKind.Compact); });
+            _trayMenu.Items.Add(Loc.Get("tray_mode_bar"), null, delegate { SetDisplayMode(DisplayModeKind.TaskbarBar); });
+            _trayMenu.Items.Add(Loc.Get("tray_mode_split"), null, delegate
             {
                 _config.SwitchDisplayMode((int)DisplayModeKind.TaskbarBar);
                 _config.BarPosition = 3;
@@ -1075,37 +1097,225 @@ namespace PulseDesk
                 ApplyConfigToUi();
                 SaveConfig();
             });
-            _trayMonitorMenuItem = new Forms.ToolStripMenuItem("Écran barre des tâches");
-            menu.Items.Add(_trayMonitorMenuItem);
-            menu.Opening += delegate { PopulateTrayMonitorSubmenu(); };
-            menu.Items.Add(new Forms.ToolStripSeparator());
-            _trayGhostMenuItem = new Forms.ToolStripMenuItem("Mode Fantôme (Clic à travers)", null, delegate
+            _trayMonitorMenuItem = new Forms.ToolStripMenuItem(Loc.Get("tray_screen"));
+            _trayMenu.Items.Add(_trayMonitorMenuItem);
+            _trayLangMenuItem = new Forms.ToolStripMenuItem(Loc.Get("tray_lang"));
+            _trayMenu.Items.Add(_trayLangMenuItem);
+            _trayMenu.Items.Add(new Forms.ToolStripSeparator());
+            _trayGhostMenuItem = new Forms.ToolStripMenuItem(Loc.Get("tray_ghost"), null, delegate
             {
                 _config.ClickThroughMode = !_config.ClickThroughMode;
                 SyncControlsFromConfig();
                 ApplyConfigToUi();
                 SaveConfig();
             });
-            menu.Items.Add(_trayGhostMenuItem);
-            menu.Items.Add("Réorganiser les widgets", null, delegate
+            _trayGhostMenuItem.Checked = _config.ClickThroughMode;
+            _trayMenu.Items.Add(_trayGhostMenuItem);
+            _trayMenu.Items.Add(Loc.Get("tray_reorder"), null, delegate
             {
                 SetDisplayMode(DisplayModeKind.Widget);
                 ShowWidget();
                 _editLayoutMode = !_editLayoutMode;
                 ApplyConfigToUi();
             });
-            menu.Items.Add("Actualiser les batteries", null, delegate { RefreshPeripheralsAsync(); });
-            menu.Items.Add("Paramètres", null, delegate
+            _trayMenu.Items.Add(Loc.Get("tray_refresh_bat"), null, delegate { RefreshPeripheralsAsync(); });
+            _trayMenu.Items.Add(Loc.Get("tray_settings"), null, delegate
             {
                 ShowWidget();
                 PanelSettings.Visibility = Visibility.Visible;
                 ApplyConfigToUi();
             });
-            menu.Items.Add(new Forms.ToolStripSeparator());
-            menu.Items.Add("Quitter PulseDesk", null, delegate { ExitApplication(); });
+            _trayMenu.Items.Add(new Forms.ToolStripSeparator());
+            _trayMenu.Items.Add(Loc.Get("tray_quit"), null, delegate { ExitApplication(); });
 
-            _trayIcon.ContextMenuStrip = menu;
-            _trayIcon.DoubleClick += delegate { ToggleWidgetVisibility(); };
+            if (_trayIcon != null)
+                _trayIcon.Text = Loc.Get("tray_tooltip");
+        }
+
+        private void PopulateTrayLanguageSubmenu()
+        {
+            if (_trayLangMenuItem == null) return;
+            _trayLangMenuItem.DropDownItems.Clear();
+
+            string[] codes = new[] { "en", "fr", "de", "es", "ru" };
+            string[] names = new[] { "English", "Français", "Deutsch", "Español", "Русский" };
+            for (int i = 0; i < codes.Length; i++)
+            {
+                string code = codes[i];
+                var mi = new Forms.ToolStripMenuItem(names[i]);
+                mi.Checked = string.Equals(Loc.Current, code, StringComparison.OrdinalIgnoreCase);
+                mi.Click += delegate { SetLanguage(code); };
+                _trayLangMenuItem.DropDownItems.Add(mi);
+            }
+        }
+
+        private void BtnLanguage_Click(object sender, RoutedEventArgs e)
+        {
+            var btn = sender as Button;
+            string lang = btn != null ? (btn.Tag as string) : null;
+            if (string.IsNullOrEmpty(lang)) return;
+            SetLanguage(lang);
+        }
+
+        private void SetLanguage(string lang)
+        {
+            _config.Language = Loc.NormalizeLang(lang);
+            Loc.Current = _config.Language;
+            _lastAudioDev = null;
+            ApplyLocalization();
+            ApplyConfigToUi();
+            UpdateClockUi();
+            RefreshPerfTick(true);
+            if (_lastPeripherals != null) UpdatePeripheralsUi(_lastPeripherals);
+            if (_lastWeather != null && _lastWeather.IsLoaded) ApplyWeatherUi(_lastWeather);
+            RefreshAudioUi();
+            SaveConfig();
+        }
+
+        private void ApplyLocalization()
+        {
+            BtnEditLayout.ToolTip = Loc.Get("tip_edit_layout");
+            BtnFitHeight.ToolTip = Loc.Get("tip_fit_height");
+            BtnTaskbarMode.ToolTip = Loc.Get("tip_taskbar_mode");
+            BtnCompact.ToolTip = Loc.Get("tip_compact_mode");
+            BtnLock.ToolTip = Loc.Get("tip_lock");
+            BtnPin.ToolTip = Loc.Get("tip_pin");
+            BtnSettings.ToolTip = Loc.Get("tip_settings");
+            BtnHide.ToolTip = Loc.Get("tip_hide");
+
+            BarSegAudio.ToolTip = Loc.Get("tip_bar_audio");
+            BtnBarDockPos.ToolTip = Loc.Get("tip_bar_dock");
+            BtnBarToWidget.ToolTip = Loc.Get("tip_bar_to_widget");
+            BtnBarSettings.ToolTip = Loc.Get("tip_bar_settings");
+            BtnBarHide.ToolTip = Loc.Get("tip_bar_hide");
+
+            TxtFocusTitle.Text = Loc.Get("card_focus_title");
+            BtnFocusToggle.ToolTip = Loc.Get("tip_focus_toggle");
+            BtnFocusReset.ToolTip = Loc.Get("tip_focus_reset");
+
+            BtnRefreshWeather.ToolTip = Loc.Get("tip_weather_refresh");
+            if (_lastWeather == null || !_lastWeather.IsLoaded)
+            {
+                TxtWeatherDesc.Text = Loc.Get("weather_loading");
+                TxtWeatherExtra.Text = Loc.Format("weather_extra_fmt", 0, 0).Replace("0", "--");
+            }
+
+            TxtPeriphTitle.Text = Loc.Get("periph_header");
+            BtnRefreshPeripherals.ToolTip = Loc.Get("tip_periph_refresh");
+            TxtNoPeripherals.Text = Loc.Get("periph_searching");
+            if (_periphItems.Count == 0)
+                TxtCompactBatt.Text = Loc.Get("periph_short_lbl");
+
+            TxtRamTitle.Text = Loc.Get("ram_header");
+            TxtNetDownLabel.Text = Loc.Get("net_down_lbl");
+            TxtNetUpLabel.Text = Loc.Get("net_up_lbl");
+            TxtStorageTitle.Text = Loc.Get("storage_header");
+            TxtTopProcsTitle.Text = Loc.Get("top_procs_header");
+
+            BtnMediaPrev.ToolTip = Loc.Get("tip_media_prev");
+            BtnMediaPlay.ToolTip = Loc.Get("tip_media_play");
+            BtnMediaNext.ToolTip = Loc.Get("tip_media_next");
+            BtnMute.ToolTip = Loc.Get("tip_mute");
+
+            TxtCaffeine.Text = Loc.Get(_caffeineActive ? "act_sleep_keep" : "act_sleep_ok");
+            BtnCaffeine.ToolTip = Loc.Get("tip_caffeine");
+            BtnTaskMgr.Content = Loc.Get("act_tasks");
+            BtnTaskMgr.ToolTip = Loc.Get("tip_tasks");
+            BtnLockPc.Content = Loc.Get("act_lock");
+            BtnLockPc.ToolTip = Loc.Get("tip_lock_pc");
+
+            BtnPowerEco.Content = Loc.Get("pwr_eco");
+            BtnPowerEco.ToolTip = Loc.Get("tip_pwr_eco");
+            BtnPowerBal.Content = Loc.Get("pwr_bal");
+            BtnPowerBal.ToolTip = Loc.Get("tip_pwr_bal");
+            BtnPowerPerf.Content = Loc.Get("pwr_perf");
+            BtnPowerPerf.ToolTip = Loc.Get("tip_pwr_perf");
+
+            // Settings Panel
+            TxtSettingsTitle.Text = Loc.Get("set_title");
+            BtnSettingsDone.Content = Loc.Get("set_done");
+            TxtLangSection.Text = Loc.Get("set_lang_header");
+            TxtModeSection.Text = Loc.Get("set_mode_header");
+            BtnModeWidget.Content = Loc.Get("mode_widget");
+            BtnModeCompact.Content = Loc.Get("mode_compact");
+            BtnModeBar.Content = Loc.Get("mode_bar");
+
+            TxtScaleLabel.Text = Loc.Get("set_scale");
+            BtnScaleS.Content = Loc.Get("scale_s");
+            BtnScaleM.Content = Loc.Get("scale_m");
+            BtnScaleL.Content = Loc.Get("scale_l");
+
+            TxtBarOptionsHeader.Text = Loc.Get("set_bar_opts");
+            BtnBarPosTop.Content = Loc.Get("bar_left");
+            BtnBarPosBot.Content = Loc.Get("bar_right");
+            BtnBarPosSplit.Content = Loc.Get("bar_split");
+            BtnBarPosSplit.ToolTip = Loc.Get("tip_bar_split");
+            BtnBarPosFree.Content = Loc.Get("bar_free");
+            ChkBarTransparent.Content = Loc.Get("chk_bar_trans");
+            TxtBarScreenHeader.Text = Loc.Get("bar_screen");
+
+            TxtPresetsHeader.Text = Loc.Get("set_presets");
+            BtnPresetFull.Content = Loc.Get("preset_full");
+            BtnPresetGaming.Content = Loc.Get("preset_gaming");
+            BtnPresetMinimal.Content = Loc.Get("preset_minimal");
+
+            TxtColsHeader.Text = Loc.Get("set_cols_header");
+            TxtColsLabel.Text = Loc.Get("set_cols_lbl");
+            BtnColAuto.Content = Loc.Get("col_auto");
+            BtnResetOrder.Content = Loc.Get("btn_reset");
+
+            TxtModulesHeader.Text = Loc.Get("set_modules");
+            ChkClock.Content = Loc.Get("chk_clock");
+            ChkSeconds.Content = Loc.Get("chk_seconds");
+            ChkUptime.Content = Loc.Get("chk_uptime");
+            ChkFocusTimer.Content = Loc.Get("chk_focus");
+            ChkWeather.Content = Loc.Get("chk_weather");
+            ChkPeripherals.Content = Loc.Get("chk_periph");
+            ChkHideDisconnected.Content = Loc.Get("chk_hidedisc");
+            ChkLowBatAlert.Content = Loc.Get("chk_lowbat");
+            ChkCpu.Content = Loc.Get("chk_cpu");
+            ChkRam.Content = Loc.Get("chk_ram");
+            ChkGpu.Content = Loc.Get("chk_gpu");
+            ChkHighGpuAlert.Content = Loc.Get("chk_highgpu");
+            ChkNetwork.Content = Loc.Get("chk_net");
+            ChkNetBits.Content = Loc.Get("chk_netbits");
+            ChkNetSession.Content = Loc.Get("chk_netsess");
+            ChkPing.Content = Loc.Get("chk_ping");
+            ChkStorage.Content = Loc.Get("chk_storage");
+            ChkTopProcs.Content = Loc.Get("chk_topprocs");
+            ChkAudio.Content = Loc.Get("chk_audio");
+            ChkQuickActions.Content = Loc.Get("chk_actions");
+
+            TxtPerfHeader.Text = Loc.Get("set_perf");
+            TxtRefreshLabel.Text = Loc.Get("set_refresh");
+            ChkGlobalHotkey.Content = Loc.Get("chk_hotkey");
+            ChkHideFullscreen.Content = Loc.Get("chk_hidefs");
+            ChkClickThrough.Content = Loc.Get("chk_ghost");
+
+            TxtCityHeader.Text = Loc.Get("set_city");
+            BtnSearchCity.Content = Loc.Get("btn_search");
+
+            TxtAppearanceHeader.Text = Loc.Get("set_appearance");
+            TxtOpacityLabel.Text = Loc.Get("set_opacity");
+            TxtThemeLabel.Text = Loc.Get("set_theme");
+            BtnThemeCyan.ToolTip = Loc.Get("theme_cyan");
+            BtnThemeEmerald.ToolTip = Loc.Get("theme_emerald");
+            BtnThemeViolet.ToolTip = Loc.Get("theme_violet");
+            BtnThemeAmber.ToolTip = Loc.Get("theme_amber");
+            BtnThemeRose.ToolTip = Loc.Get("theme_rose");
+
+            ChkAlwaysOnTop.Content = Loc.Get("chk_topmost");
+            ChkLockPos.Content = Loc.Get("chk_lockpos");
+            ChkAutoStart.Content = Loc.Get("chk_autostart");
+            BtnResetPosition.Content = Loc.Get("btn_recenter");
+            BtnExitApp.Content = Loc.Get("btn_quit");
+
+            foreach (var kv in _cardUpBtns) kv.Value.ToolTip = Loc.Get("tip_card_up");
+            foreach (var kv in _cardDownBtns) kv.Value.ToolTip = Loc.Get("tip_card_down");
+            foreach (var kv in _cardSizeBtns) kv.Value.ToolTip = Loc.Get("tip_card_size");
+            foreach (var kv in _cardSpanBtns) kv.Value.ToolTip = Loc.Get("tip_card_span");
+
+            RebuildTrayMenu();
         }
 
         private static System.Drawing.Icon CreateVectorTrayIcon(System.Windows.Media.Color accent)
@@ -1199,6 +1409,11 @@ namespace PulseDesk
         {
             var accentBrush = (System.Windows.Media.Brush)Application.Current.Resources["AccentBrush"];
 
+            Button[] langs = new[] { BtnLangEn, BtnLangFr, BtnLangDe, BtnLangEs, BtnLangRu };
+            string[] langCodes = new[] { "en", "fr", "de", "es", "ru" };
+            for (int i = 0; i < langs.Length; i++)
+                langs[i].Foreground = string.Equals(Loc.Current, langCodes[i], StringComparison.OrdinalIgnoreCase) ? accentBrush : BrushLightText;
+
             Button[] cols = new[] { BtnColAuto, BtnCol1, BtnCol2, BtnCol3 };
             for (int i = 0; i < cols.Length; i++)
                 cols[i].Foreground = (_config.ColumnCountMode == i) ? accentBrush : BrushLightText;
@@ -1235,17 +1450,17 @@ namespace PulseDesk
             bool isB = dm == (int)DisplayModeKind.TaskbarBar;
 
             if (isW)
-                TxtSettingsModeBanner.Text = "Profil actif : Widget étendu (paramètres propres à ce mode)";
+                TxtSettingsModeBanner.Text = Loc.Get("banner_widget");
             else if (isC)
-                TxtSettingsModeBanner.Text = "Profil actif : Mode Compact (paramètres propres à ce mode)";
+                TxtSettingsModeBanner.Text = Loc.Get("banner_compact");
             else
-                TxtSettingsModeBanner.Text = "Profil actif : Barre des tâches (paramètres propres à ce mode)";
+                TxtSettingsModeBanner.Text = Loc.Get("banner_bar");
 
             PanelColumnsSection.Visibility = isW ? Visibility.Visible : Visibility.Collapsed;
             PanelOrderSection.Visibility = (isW || isB) ? Visibility.Visible : Visibility.Collapsed;
             TxtOrderHeader.Text = isB
-                ? (_config.BarPosition == 3 ? "ORDRE & CÔTÉ (GAUCHE / DROITE)" : "ORDRE SUR LA BARRE DES TÂCHES")
-                : "ORDRE & TAILLE DES WIDGETS";
+                ? Loc.Get(_config.BarPosition == 3 ? "order_header_split" : "order_header_bar")
+                : Loc.Get("order_header_widget");
 
             ChkSeconds.Visibility = isC ? Visibility.Collapsed : Visibility.Visible;
             ChkUptime.Visibility = isW ? Visibility.Visible : Visibility.Collapsed;
@@ -1295,19 +1510,19 @@ namespace PulseDesk
                     row.Children.Add(lbl);
 
                     string capId = id;
-                    var bUp = MakeOrderRowBtn("\u25B2", "Déplacer plus tôt", pillStyle, delegate { MoveBarModuleOrder(capId, -1); });
+                    var bUp = MakeOrderRowBtn("\u25B2", Loc.Get("tip_up"), pillStyle, delegate { MoveBarModuleOrder(capId, -1); });
                     Grid.SetColumn(bUp, 1);
                     row.Children.Add(bUp);
 
-                    var bDn = MakeOrderRowBtn("\u25BC", "Déplacer plus tard", pillStyle, delegate { MoveBarModuleOrder(capId, 1); });
+                    var bDn = MakeOrderRowBtn("\u25BC", Loc.Get("tip_down"), pillStyle, delegate { MoveBarModuleOrder(capId, 1); });
                     Grid.SetColumn(bDn, 2);
                     row.Children.Add(bDn);
 
                     if (isSplit)
                     {
                         bool isR = rightSet.Contains(id);
-                        var bSide = MakeOrderRowBtn(isR ? "Droite" : "Gauche", "Changer de côté (Gauche / Droite)", pillStyle, delegate { ToggleBarModuleSide(capId); });
-                        bSide.MinWidth = 48;
+                        var bSide = MakeOrderRowBtn(Loc.Get(isR ? "bar_right" : "bar_left"), Loc.Get("tip_side"), pillStyle, delegate { ToggleBarModuleSide(capId); });
+                        bSide.MinWidth = 52;
                         bSide.Foreground = isR ? accentBrush : BrushLightText;
                         Grid.SetColumn(bSide, 3);
                         row.Children.Add(bSide);
@@ -1327,7 +1542,7 @@ namespace PulseDesk
                     int sz = GetModuleSize(id);
                     int span = GetModuleSpan(id);
                     string szLbl = sz == 0 ? "S" : (sz == 2 ? "L" : "M");
-                    string spLbl = span >= 2 ? "Large" : "1 col";
+                    string spLbl = Loc.Get(span >= 2 ? "span_wide" : "span_1col_full");
 
                     var row = new Grid { Margin = new Thickness(0, 1.5, 0, 1.5) };
                     row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -1347,22 +1562,22 @@ namespace PulseDesk
                     row.Children.Add(lbl);
 
                     string capId = id;
-                    var bUp = MakeOrderRowBtn("\u25B2", "Monter", pillStyle, delegate { MoveWidgetOrder(capId, -1, true); });
+                    var bUp = MakeOrderRowBtn("\u25B2", Loc.Get("tip_up"), pillStyle, delegate { MoveWidgetOrder(capId, -1, true); });
                     Grid.SetColumn(bUp, 1);
                     row.Children.Add(bUp);
 
-                    var bDn = MakeOrderRowBtn("\u25BC", "Descendre", pillStyle, delegate { MoveWidgetOrder(capId, 1, true); });
+                    var bDn = MakeOrderRowBtn("\u25BC", Loc.Get("tip_down"), pillStyle, delegate { MoveWidgetOrder(capId, 1, true); });
                     Grid.SetColumn(bDn, 2);
                     row.Children.Add(bDn);
 
-                    var bSz = MakeOrderRowBtn(szLbl, "Taille : S (Petit) / M (Normal) / L (Grand)", pillStyle, delegate { CycleWidgetSize(capId); });
+                    var bSz = MakeOrderRowBtn(szLbl, Loc.Get("tip_card_size"), pillStyle, delegate { CycleWidgetSize(capId); });
                     bSz.MinWidth = 24;
                     bSz.Foreground = (sz != 1) ? accentBrush : BrushLightText;
                     Grid.SetColumn(bSz, 3);
                     row.Children.Add(bSz);
 
-                    var bSp = MakeOrderRowBtn(spLbl, "Largeur : 1 colonne ou Pleine largeur", pillStyle, delegate { ToggleWidgetSpan(capId); });
-                    bSp.MinWidth = 42;
+                    var bSp = MakeOrderRowBtn(spLbl, Loc.Get("tip_card_span"), pillStyle, delegate { ToggleWidgetSpan(capId); });
+                    bSp.MinWidth = 44;
                     bSp.Foreground = (span >= 2) ? accentBrush : BrushLightText;
                     Grid.SetColumn(bSp, 4);
                     row.Children.Add(bSp);
@@ -1393,11 +1608,11 @@ namespace PulseDesk
         {
             switch (id)
             {
-                case "clock": return "Horloge & Date";
-                case "focus": return "Minuteur Focus";
-                case "storage": return "Disques / Stockage";
-                case "topprocs": return "Top Processus";
-                case "actions": return "Actions Rapides";
+                case "clock": return Loc.Get("mod_clock");
+                case "focus": return Loc.Get("mod_focus");
+                case "storage": return Loc.Get("mod_storage");
+                case "topprocs": return Loc.Get("mod_topprocs");
+                case "actions": return Loc.Get("mod_actions");
                 default: return GetBarModuleTitle(id);
             }
         }
@@ -1524,9 +1739,9 @@ namespace PulseDesk
 
         private static string FormatScreenLabel(Forms.Screen s, int idx)
         {
-            if (s == null) return "Écran " + (idx + 1);
-            string tag = s.Primary ? " • Principal" : "";
-            return string.Format("Écran {0}{1} ({2}\u00D7{3})", idx + 1, tag, s.Bounds.Width, s.Bounds.Height);
+            if (s == null) return Loc.Format("screen_short_fmt", idx + 1);
+            string tag = s.Primary ? Loc.Get("screen_primary_tag") : "";
+            return Loc.Format("screen_label_fmt", idx + 1, tag, s.Bounds.Width, s.Bounds.Height);
         }
 
         private void UpdateBarScreenButton(Forms.Screen[] screens, Forms.Screen targetScreen, int activeIdx)
@@ -1538,8 +1753,8 @@ namespace PulseDesk
                 return;
             }
             BtnBarScreen.Visibility = Visibility.Visible;
-            BtnBarScreen.Content = "E" + (activeIdx + 1);
-            BtnBarScreen.ToolTip = string.Format("Changer l'écran ({0}/{1} : {2})", activeIdx + 1, screens.Length, FormatScreenLabel(targetScreen, activeIdx));
+            BtnBarScreen.Content = Loc.Get("screen_btn_prefix") + (activeIdx + 1);
+            BtnBarScreen.ToolTip = Loc.Format("tip_bar_screen_fmt", activeIdx + 1, screens.Length, FormatScreenLabel(targetScreen, activeIdx));
         }
 
         private void RefreshMonitorChoicesUi()
@@ -1795,7 +2010,7 @@ namespace PulseDesk
                 TxtCompactWeather.Visibility = _config.ShowWeather ? Visibility.Visible : Visibility.Collapsed;
                 TxtCompactBatt.Visibility = _config.ShowPeripherals ? Visibility.Visible : Visibility.Collapsed;
                 TxtCompactHeader.Visibility = _config.ShowPeripherals ? Visibility.Visible : Visibility.Collapsed;
-                TxtCompactHeader.Text = (_config.ShowPeripherals && _lowestPeriphPct >= 0) ? ("Bat min: " + _lowestPeriphPct + "%") : "";
+                TxtCompactHeader.Text = (_config.ShowPeripherals && _lowestPeriphPct >= 0) ? Loc.Format("bat_min_fmt", _lowestPeriphPct) : "";
             }
             else
             {
@@ -1804,7 +2019,7 @@ namespace PulseDesk
                 if (_editLayoutMode)
                 {
                     TxtCompactHeader.Visibility = Visibility.Visible;
-                    TxtCompactHeader.Text = "Glissez les widgets • ✥ pour finir";
+                    TxtCompactHeader.Text = Loc.Get("edit_banner");
                 }
                 else
                 {
@@ -1929,7 +2144,7 @@ namespace PulseDesk
                 Button btnSp;
                 if (_cardSpanBtns.TryGetValue(id, out btnSp))
                 {
-                    btnSp.Content = span >= 2 ? "Large" : "1c";
+                    btnSp.Content = Loc.Get(span >= 2 ? "span_wide" : "span_1col");
                     btnSp.Visibility = _activeCols > 1 ? Visibility.Visible : Visibility.Collapsed;
                 }
 
@@ -2336,7 +2551,7 @@ namespace PulseDesk
                     BtnFocusToggle.Content = "\u25B6";
                     UpdateFocusTimerUi();
                     if (_trayIcon != null)
-                        _trayIcon.ShowBalloonTip(4000, "PulseDesk — Minuteur Focus", "Session terminée ! Prenez une courte pause.", Forms.ToolTipIcon.Info);
+                        _trayIcon.ShowBalloonTip(4000, Loc.Get("focus_done_title"), Loc.Get("focus_done_body"), Forms.ToolTipIcon.Info);
                 }
             }
         }
@@ -2344,7 +2559,7 @@ namespace PulseDesk
         private void UpdateClockUi()
         {
             DateTime now = DateTime.Now;
-            var fr = new CultureInfo("fr-FR");
+            var culture = Loc.GetDateCulture();
             string hm = now.ToString("HH:mm");
             if (_config.DisplayMode == (int)DisplayModeKind.TaskbarBar)
             {
@@ -2358,9 +2573,9 @@ namespace PulseDesk
             if (_config.DisplayMode == (int)DisplayModeKind.Compact)
                 TxtCompactTime.Text = hm;
 
-            string rawDate = now.ToString("dddd d MMMM", fr);
+            string rawDate = now.ToString("dddd d MMMM", culture);
             if (rawDate.Length > 0)
-                rawDate = char.ToUpper(rawDate[0]) + rawDate.Substring(1);
+                rawDate = char.ToUpper(rawDate[0], culture) + rawDate.Substring(1);
             if (TxtDate.Text != rawDate)
                 TxtDate.Text = rawDate;
         }
@@ -2427,7 +2642,7 @@ namespace PulseDesk
                     TxtCpuPct.Text = string.Format("{0:0}%", sys.CpuUsagePercent);
                     TxtCpuFreq.Text = sys.CpuCurrentMhz > 0
                         ? string.Format(CultureInfo.InvariantCulture, "{0:0.00} GHz", sys.CpuCurrentMhz / 1000.0)
-                        : (sys.CpuLogicalCores + " threads");
+                        : (sys.CpuLogicalCores + " " + Loc.Get("threads_lbl"));
                     BarCpu.Value = sys.CpuUsagePercent;
                     SparkCpu.AddSample(sys.CpuUsagePercent);
                 }
@@ -2435,7 +2650,7 @@ namespace PulseDesk
                 if (isWidget && _config.ShowRam)
                 {
                     TxtRamPct.Text = string.Format("{0:0}%", sys.RamUsagePercent);
-                    TxtRamDetail.Text = string.Format(CultureInfo.InvariantCulture, "{0:0.0} / {1:0.0} Go", sys.RamUsedGb, sys.RamTotalGb);
+                    TxtRamDetail.Text = string.Format(CultureInfo.InvariantCulture, "{0:0.0} / {1:0.0} {2}", sys.RamUsedGb, sys.RamTotalGb, Loc.Get("unit_gb"));
                     BarRam.Value = sys.RamUsagePercent;
                     SparkRam.AddSample(sys.RamUsagePercent);
                 }
@@ -2462,7 +2677,7 @@ namespace PulseDesk
                     {
                         _gpuAlertedHigh = true;
                         if (_trayIcon != null)
-                            _trayIcon.ShowBalloonTip(5000, "Température GPU élevée", string.Format("Le GPU a atteint {0}°C.", t), Forms.ToolTipIcon.Warning);
+                            _trayIcon.ShowBalloonTip(5000, Loc.Get("gpu_high_title"), Loc.Format("gpu_high_body_fmt", t), Forms.ToolTipIcon.Warning);
                     }
                     else if (t < _config.HighGpuTempThreshold - 6)
                     {
@@ -2492,16 +2707,16 @@ namespace PulseDesk
                             TxtGpuTemp.Text = "";
 
                         TxtGpuVram.Text = gpu.VramTotalGb > 0
-                            ? string.Format(CultureInfo.InvariantCulture, "VRAM {0:0.0}/{1:0} Go", gpu.VramUsedGb, gpu.VramTotalGb)
+                            ? string.Format(CultureInfo.InvariantCulture, "VRAM {0:0.0}/{1:0} {2}", gpu.VramUsedGb, gpu.VramTotalGb, Loc.Get("unit_gb"))
                             : "";
 
                         var metaParts = new List<string>(3);
                         if (gpu.CoreClockMhz.HasValue) metaParts.Add(gpu.CoreClockMhz.Value + " MHz");
                         if (gpu.FanPercent.HasValue)
                         {
-                            string fan = "Vent. " + gpu.FanPercent.Value + "%";
+                            string fan = Loc.Get("gpu_fan_prefix") + " " + gpu.FanPercent.Value + "%";
                             if (gpu.FanRpm.HasValue && gpu.FanRpm.Value > 0)
-                                fan += " (" + gpu.FanRpm.Value + " RPM)";
+                                fan += " (" + gpu.FanRpm.Value + " " + Loc.Get("gpu_rpm") + ")";
                             metaParts.Add(fan);
                         }
                         if (gpu.PowerWatts.HasValue && gpu.PowerWatts.Value > 0)
@@ -2512,10 +2727,10 @@ namespace PulseDesk
                     }
                     else
                     {
-                        TxtGpuTitle.Text = "CARTE GRAPHIQUE";
+                        TxtGpuTitle.Text = Loc.Get("gpu_header");
                         TxtGpuPct.Text = "--";
                         TxtGpuTemp.Text = "";
-                        TxtGpuVram.Text = "Indisponible";
+                        TxtGpuVram.Text = Loc.Get("gpu_unavail");
                     }
                 }
                 else if (isBar && _config.ShowGpu)
@@ -2545,7 +2760,7 @@ namespace PulseDesk
                         SparkNet.AddSample((net.DownloadBytesPerSec + net.UploadBytesPerSec) / 1024.0);
 
                         if (_config.ShowNetworkSessionTotal)
-                            TxtNetSession.Text = string.Format("Session : ↓ {0}  •  ↑ {1}", FormatBytes(net.SessionRxBytes), FormatBytes(net.SessionTxBytes));
+                            TxtNetSession.Text = Loc.Format("net_session_fmt", FormatBytes(net.SessionRxBytes), FormatBytes(net.SessionTxBytes));
 
                         if (net.PingMs.HasValue)
                         {
@@ -2560,10 +2775,11 @@ namespace PulseDesk
                     }
                     else
                     {
-                        TxtNetTitle.Text = "RÉSEAU (HORS LIGNE)";
-                        TxtNetDown.Text = _config.NetworkShowBits ? "0 Kbit/s" : "0 Ko/s";
-                        TxtNetUp.Text = _config.NetworkShowBits ? "0 Kbit/s" : "0 Ko/s";
-                        TxtNetPing.Text = "Hors ligne";
+                        TxtNetTitle.Text = Loc.Get("net_offline_header");
+                        string zeroRate = "0 " + Loc.Get(_config.NetworkShowBits ? "unit_kbps" : "unit_kbs");
+                        TxtNetDown.Text = zeroRate;
+                        TxtNetUp.Text = zeroRate;
+                        TxtNetPing.Text = Loc.Get("offline_short");
                     }
                 }
                 else if (isBar)
@@ -2582,7 +2798,7 @@ namespace PulseDesk
                     }
                     else
                     {
-                        TxtBarNetDown.Text = "Hors ligne";
+                        TxtBarNetDown.Text = Loc.Get("offline_short");
                         TxtBarNetUp.Text = "";
                         TxtBarPing.Text = "";
                     }
@@ -2606,7 +2822,7 @@ namespace PulseDesk
 
                 TxtCompactPerf.Text = cParts.Count > 0 ? string.Join("  \u2022  ", cParts.ToArray()) : "";
                 TxtCompactPerf.Visibility = cParts.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-                TxtCompactHeader.Text = (_config.ShowPeripherals && _lowestPeriphPct >= 0) ? ("Bat min: " + _lowestPeriphPct + "%") : "";
+                TxtCompactHeader.Text = (_config.ShowPeripherals && _lowestPeriphPct >= 0) ? Loc.Format("bat_min_fmt", _lowestPeriphPct) : "";
                 if (_config.ShowWeather && _lastWeather != null && _lastWeather.IsLoaded)
                     TxtCompactWeather.Text = string.Format("{0} {1:0}°C {2}", MapWeatherGlyph(_lastWeather.IconGlyph), _lastWeather.TemperatureC, _lastWeather.City);
             }
@@ -2620,8 +2836,9 @@ namespace PulseDesk
             for (int i = 0; i < drives.Count; i++)
             {
                 var d = drives[i];
-                string label = string.Format("{0} ({1})", d.Name, d.VolumeLabel);
-                string freeText = string.Format(CultureInfo.InvariantCulture, "{0:0} Go libres / {1:0} Go", d.FreeGb, d.TotalGb);
+                string vol = string.IsNullOrWhiteSpace(d.VolumeLabel) ? Loc.Get("disk_default") : d.VolumeLabel;
+                string label = string.Format("{0} ({1})", d.Name, vol);
+                string freeText = string.Format(CultureInfo.InvariantCulture, Loc.Get("drive_free_fmt"), d.FreeGb, d.TotalGb, Loc.Get("unit_gb"));
                 var barBrush = GetThresholdBrush(d.UsedPercent, 75, 90);
 
                 if (i < _driveItems.Count)
@@ -2645,7 +2862,7 @@ namespace PulseDesk
             for (int i = 0; i < procs.Count; i++)
             {
                 var p = procs[i];
-                string statsTxt = string.Format(CultureInfo.InvariantCulture, "{0:0.0}%  •  {1:0} Mo", p.CpuPercent, p.MemoryMb);
+                string statsTxt = string.Format(CultureInfo.InvariantCulture, "{0:0.0}%  •  {1:0} {2}", p.CpuPercent, p.MemoryMb, Loc.Get("unit_mb"));
                 if (i < _topProcItems.Count)
                 {
                     _topProcItems[i].Update(p.Name, statsTxt);
@@ -2713,8 +2930,8 @@ namespace PulseDesk
                         if (_alertedLowBatIds.Add(p.Id) && _trayIcon != null)
                         {
                             _trayIcon.ShowBalloonTip(5000,
-                                "Batterie faible — " + p.Name,
-                                string.Format("Niveau restant : {0}%. Pensez à recharger ce périphérique.", p.Percentage),
+                                Loc.Format("low_bat_title_fmt", p.Name),
+                                Loc.Format("low_bat_body_fmt", p.Percentage),
                                 Forms.ToolTipIcon.Warning);
                         }
                     }
@@ -2724,21 +2941,23 @@ namespace PulseDesk
                     }
                 }
 
+                string displayName = !string.IsNullOrEmpty(p.NameKey) ? Loc.Get(p.NameKey) : p.Name;
+                string rawNote = !string.IsNullOrEmpty(p.StatusKey) ? Loc.Get(p.StatusKey) : p.StatusNote;
                 string glyph = GetPeripheralGlyph(p.Kind);
                 string pctLabel = !p.IsConnected && !p.IsSleeping
                     ? "--"
                     : (p.IsCharging ? ("\u26A1 " + p.Percentage + "%") : (p.Percentage + "%"));
-                string note = !string.IsNullOrEmpty(p.StatusNote) ? ("(" + p.StatusNote + ")") : "";
+                string note = !string.IsNullOrEmpty(rawNote) ? ("(" + rawNote + ")") : "";
                 int val = online ? p.Percentage : 0;
 
                 if (i < _periphItems.Count)
                 {
-                    _periphItems[i].Update(glyph, p.Name, note, val, pctLabel, pctBrush, barBrush, barPctBrush);
+                    _periphItems[i].Update(glyph, displayName, note, val, pctLabel, pctBrush, barBrush, barPctBrush);
                 }
                 else
                 {
                     var vm = new PeripheralViewItem();
-                    vm.Update(glyph, p.Name, note, val, pctLabel, pctBrush, barBrush, barPctBrush);
+                    vm.Update(glyph, displayName, note, val, pctLabel, pctBrush, barBrush, barPctBrush);
                     _periphItems.Add(vm);
                 }
 
@@ -2757,7 +2976,7 @@ namespace PulseDesk
                     if (_rightBarWing != null) UpdateWingLeadingDividers(_rightBarWing.WingHostPanel);
                 }
             }
-            TxtCompactBatt.Text = compactParts.Count > 0 ? string.Join("  ", compactParts.ToArray()) : "Aucun périphérique détecté";
+            TxtCompactBatt.Text = compactParts.Count > 0 ? string.Join("  ", compactParts.ToArray()) : Loc.Get("periph_none");
         }
 
         private void RefreshWeatherAsync()
@@ -2776,7 +2995,7 @@ namespace PulseDesk
                     _weatherFetchBusy = false;
                     if (t.IsFaulted || t.Result == null || t.Result.HasError)
                     {
-                        TxtWeatherDesc.Text = "Météo indisponible (hors ligne)";
+                        TxtWeatherDesc.Text = Loc.Get("weather_offline");
                         TxtBarWeatherTemp.Text = "--°";
                         TxtBarWeatherCity.Text = "";
                         return;
@@ -2784,19 +3003,26 @@ namespace PulseDesk
 
                     var w = t.Result;
                     _lastWeather = w;
-                    string glyph = MapWeatherGlyph(w.IconGlyph);
-                    TxtWeatherGlyph.Text = glyph;
-                    TxtWeatherTemp.Text = string.Format(CultureInfo.InvariantCulture, "{0:0.#}°C", w.TemperatureC);
-                    TxtWeatherCity.Text = w.City;
-                    TxtWeatherDesc.Text = string.Format(CultureInfo.InvariantCulture, "{0} • Ress. {1:0}°", w.Description, w.ApparentTempC);
-                    TxtWeatherMinMax.Text = string.Format(CultureInfo.InvariantCulture, "{0:0}° / {1:0}°", w.MinTempC, w.MaxTempC);
-                    TxtWeatherExtra.Text = string.Format(CultureInfo.InvariantCulture, "Hum {0}% • {1:0} km/h", w.HumidityPercent, w.WindKmh);
-
-                    TxtBarWeatherGlyph.Text = glyph;
-                    TxtBarWeatherTemp.Text = string.Format(CultureInfo.InvariantCulture, "{0:0.#}°", w.TemperatureC);
-                    TxtBarWeatherCity.Text = w.City;
+                    ApplyWeatherUi(w);
                 }));
             });
+        }
+
+        private void ApplyWeatherUi(WeatherInfo w)
+        {
+            if (w == null || !w.IsLoaded) return;
+            string glyph = MapWeatherGlyph(w.IconGlyph);
+            string desc = WeatherService.GetWmoDescription(w.WeatherCode, w.IsDay);
+            TxtWeatherGlyph.Text = glyph;
+            TxtWeatherTemp.Text = string.Format(CultureInfo.InvariantCulture, "{0:0.#}°C", w.TemperatureC);
+            TxtWeatherCity.Text = w.City;
+            TxtWeatherDesc.Text = string.Format(CultureInfo.InvariantCulture, Loc.Get("weather_feels_fmt"), desc, w.ApparentTempC);
+            TxtWeatherMinMax.Text = string.Format(CultureInfo.InvariantCulture, "{0:0}° / {1:0}°", w.MinTempC, w.MaxTempC);
+            TxtWeatherExtra.Text = string.Format(CultureInfo.InvariantCulture, Loc.Get("weather_extra_fmt"), w.HumidityPercent, w.WindKmh);
+
+            TxtBarWeatherGlyph.Text = glyph;
+            TxtBarWeatherTemp.Text = string.Format(CultureInfo.InvariantCulture, "{0:0.#}°", w.TemperatureC);
+            TxtBarWeatherCity.Text = w.City;
         }
 
         private static string MapWeatherGlyph(string key)
@@ -2821,7 +3047,7 @@ namespace PulseDesk
                 if (_lastAudioDev != "UNAVAIL")
                 {
                     _lastAudioDev = "UNAVAIL";
-                    TxtAudioDevice.Text = "AUDIO INDISPONIBLE";
+                    TxtAudioDevice.Text = Loc.Get("audio_unavail");
                 }
                 return;
             }
@@ -3080,7 +3306,9 @@ namespace PulseDesk
             ApplyConfigToUi();
             if (PanelSettings.Visibility == Visibility.Collapsed)
             {
+                UpdateClockUi();
                 RefreshPerfTick(true);
+                RefreshAudioUi();
                 TrimWorkingSet();
             }
         }
@@ -3355,13 +3583,13 @@ namespace PulseDesk
                     Win32Native.EXECUTION_STATE.ES_CONTINUOUS |
                     Win32Native.EXECUTION_STATE.ES_DISPLAY_REQUIRED |
                     Win32Native.EXECUTION_STATE.ES_SYSTEM_REQUIRED);
-                TxtCaffeine.Text = "\u2615 Anti-veille";
+                TxtCaffeine.Text = Loc.Get("act_sleep_keep");
                 BtnCaffeine.Foreground = (System.Windows.Media.Brush)Application.Current.Resources["AccentBrush"];
             }
             else
             {
                 Win32Native.SetThreadExecutionState(Win32Native.EXECUTION_STATE.ES_CONTINUOUS);
-                TxtCaffeine.Text = "\u2615 Veille OK";
+                TxtCaffeine.Text = Loc.Get("act_sleep_ok");
                 BtnCaffeine.Foreground = BrushLightText;
             }
         }
@@ -3495,10 +3723,10 @@ namespace PulseDesk
         private static string FormatUptime(TimeSpan ts)
         {
             if (ts.TotalDays >= 1.0)
-                return string.Format("{0}j {1}h", (int)ts.TotalDays, ts.Hours);
+                return Loc.Format("up_days_fmt", (int)ts.TotalDays, ts.Hours);
             if (ts.TotalHours >= 1.0)
-                return string.Format("{0}h {1}m", (int)ts.TotalHours, ts.Minutes);
-            return string.Format("{0}m", Math.Max(1, (int)ts.TotalMinutes));
+                return Loc.Format("up_hours_fmt", (int)ts.TotalHours, ts.Minutes);
+            return Loc.Format("up_mins_fmt", Math.Max(1, (int)ts.TotalMinutes));
         }
 
         private static string FormatRate(double bytesPerSec, bool inBits)
@@ -3507,26 +3735,26 @@ namespace PulseDesk
             {
                 double bitsPerSec = bytesPerSec * 8.0;
                 if (bitsPerSec >= 1000000.0)
-                    return string.Format(CultureInfo.InvariantCulture, "{0:0.0} Mbit/s", bitsPerSec / 1000000.0);
-                return string.Format(CultureInfo.InvariantCulture, "{0:0} Kbit/s", bitsPerSec / 1000.0);
+                    return string.Format(CultureInfo.InvariantCulture, "{0:0.0} {1}", bitsPerSec / 1000000.0, Loc.Get("unit_mbps"));
+                return string.Format(CultureInfo.InvariantCulture, "{0:0} {1}", bitsPerSec / 1000.0, Loc.Get("unit_kbps"));
             }
             if (bytesPerSec >= 1024.0 * 1024.0)
-                return string.Format(CultureInfo.InvariantCulture, "{0:0.0} Mo/s", bytesPerSec / (1024.0 * 1024.0));
-            return string.Format(CultureInfo.InvariantCulture, "{0:0} Ko/s", bytesPerSec / 1024.0);
+                return string.Format(CultureInfo.InvariantCulture, "{0:0.0} {1}", bytesPerSec / (1024.0 * 1024.0), Loc.Get("unit_mbs"));
+            return string.Format(CultureInfo.InvariantCulture, "{0:0} {1}", bytesPerSec / 1024.0, Loc.Get("unit_kbs"));
         }
 
         private static string FormatBytes(long bytes)
         {
             if (bytes >= 1024L * 1024L * 1024L)
-                return string.Format(CultureInfo.InvariantCulture, "{0:0.00} Go", bytes / (1024.0 * 1024.0 * 1024.0));
+                return string.Format(CultureInfo.InvariantCulture, "{0:0.00} {1}", bytes / (1024.0 * 1024.0 * 1024.0), Loc.Get("unit_gb"));
             if (bytes >= 1024L * 1024L)
-                return string.Format(CultureInfo.InvariantCulture, "{0:0.0} Mo", bytes / (1024.0 * 1024.0));
-            return string.Format(CultureInfo.InvariantCulture, "{0:0} Ko", bytes / 1024.0);
+                return string.Format(CultureInfo.InvariantCulture, "{0:0.0} {1}", bytes / (1024.0 * 1024.0), Loc.Get("unit_mb"));
+            return string.Format(CultureInfo.InvariantCulture, "{0:0} {1}", bytes / 1024.0, Loc.Get("unit_kb"));
         }
 
         private static string ShortenCpuName(string name)
         {
-            if (string.IsNullOrWhiteSpace(name)) return "PROCESSEUR";
+            if (string.IsNullOrWhiteSpace(name)) return Loc.Get("cpu_default");
             return name
                 .Replace("(R)", "")
                 .Replace("(TM)", "")
@@ -3541,7 +3769,7 @@ namespace PulseDesk
 
         private static string ShortenGpuName(string name)
         {
-            if (string.IsNullOrWhiteSpace(name)) return "CARTE GRAPHIQUE";
+            if (string.IsNullOrWhiteSpace(name)) return Loc.Get("gpu_header");
             return name.Replace("(TM)", "").Trim().ToUpperInvariant();
         }
 

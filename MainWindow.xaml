@@ -160,11 +160,11 @@
                             <!-- Compact controls -->
                             <StackPanel x:Name="BarSegControls" Orientation="Horizontal" VerticalAlignment="Center">
                                 <Border x:Name="DivBarControls" Width="1" Height="18" Background="{DynamicResource BarDividerBrush}" Margin="1,0,2,0" VerticalAlignment="Center" />
-                                <Button x:Name="BtnBarScreen" Style="{StaticResource IconBtnStyle}" Foreground="{DynamicResource BarCtrlBrush}" Width="19" Height="22" FontSize="9" FontWeight="SemiBold" ToolTip="Changer l'écran de la barre des tâches" Click="BtnBarScreen_Click" Content="E1" />
+                                <Button x:Name="BtnBarScreen" Style="{StaticResource IconBtnStyle}" Foreground="{DynamicResource BarCtrlBrush}" Width="20" Height="22" FontSize="9" FontWeight="SemiBold" ToolTip="Changer l'écran de la barre des tâches" Click="BtnBarScreen_Click" Content="E1" />
                                 <Button x:Name="BtnBarDockPos" Style="{StaticResource IconBtnStyle}" Foreground="{DynamicResource BarCtrlBrush}" Width="15" Height="22" FontSize="9.5" ToolTip="Position : Gauche / Droite / Scindé (G+D) / Libre" Click="BtnBarDockPos_Click" Content="&#x25B8;" />
-                                <Button Style="{StaticResource IconBtnStyle}" Foreground="{DynamicResource BarCtrlBrush}" Width="15" Height="22" FontSize="10" ToolTip="Revenir en mode Widget" Click="BtnExitBarToWidget_Click" Content="&#x229E;" />
-                                <Button Style="{StaticResource IconBtnStyle}" Foreground="{DynamicResource BarCtrlBrush}" Width="15" Height="22" FontSize="10" ToolTip="Paramètres" Click="BtnSettings_Click" Content="&#x2699;" />
-                                <Button Style="{StaticResource IconBtnStyle}" Foreground="{DynamicResource BarCtrlBrush}" Width="15" Height="22" FontSize="10" ToolTip="Masquer" Click="BtnHide_Click" Content="&#x2014;" />
+                                <Button x:Name="BtnBarToWidget" Style="{StaticResource IconBtnStyle}" Foreground="{DynamicResource BarCtrlBrush}" Width="15" Height="22" FontSize="10" ToolTip="Revenir en mode Widget" Click="BtnExitBarToWidget_Click" Content="&#x229E;" />
+                                <Button x:Name="BtnBarSettings" Style="{StaticResource IconBtnStyle}" Foreground="{DynamicResource BarCtrlBrush}" Width="15" Height="22" FontSize="10" ToolTip="Paramètres" Click="BtnSettings_Click" Content="&#x2699;" />
+                                <Button x:Name="BtnBarHide" Style="{StaticResource IconBtnStyle}" Foreground="{DynamicResource BarCtrlBrush}" Width="15" Height="22" FontSize="10" ToolTip="Masquer" Click="BtnHide_Click" Content="&#x2014;" />
                             </StackPanel>
                         </StackPanel>
 
@@ -240,7 +240,7 @@
                                             <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
                                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                            <TextBlock Text="MINUTEUR FOCUS" FontSize="10" FontWeight="SemiBold" Foreground="#94A3B8" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                            <TextBlock x:Name="TxtFocusTitle" Text="MINUTEUR FOCUS" FontSize="10" FontWeight="SemiBold" Foreground="#94A3B8" VerticalAlignment="Center" Margin="0,0,8,0" />
                                             <TextBlock x:Name="TxtFocusTime" Text="25:00" FontSize="16" FontWeight="SemiBold" Foreground="#F8FAFC" VerticalAlignment="Center" />
                                         </StackPanel>
                                         <StackPanel Grid.Column="1" Orientation="Horizontal">
@@ -278,7 +278,7 @@
                                     <StackPanel Grid.Column="2" HorizontalAlignment="Right" VerticalAlignment="Center">
                                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                                             <TextBlock x:Name="TxtWeatherMinMax" Text="-- / --°" FontSize="10.5" Foreground="#CBD5E1" VerticalAlignment="Center" />
-                                            <Button Style="{StaticResource IconBtnStyle}" Content="&#x21BB;" Width="20" Height="20" FontSize="10.5" Margin="4,0,0,0"
+                                            <Button x:Name="BtnRefreshWeather" Style="{StaticResource IconBtnStyle}" Content="&#x21BB;" Width="20" Height="20" FontSize="10.5" Margin="4,0,0,0"
                                                     ToolTip="Actualiser la météo" Click="BtnRefreshWeather_Click" />
                                         </StackPanel>
                                         <TextBlock x:Name="TxtWeatherExtra" Text="Hum --% • -- km/h" FontSize="10" Foreground="#94A3B8" HorizontalAlignment="Right" />
@@ -290,8 +290,8 @@
                             <Border x:Name="CardPeripherals" Tag="peripherals" Style="{StaticResource GlassCardStyle}">
                                 <StackPanel>
                                     <Grid Margin="0,0,0,6">
-                                        <TextBlock Text="BATTERIES PÉRIPHÉRIQUES" FontSize="10" FontWeight="SemiBold" Foreground="#94A3B8" VerticalAlignment="Center" />
-                                        <Button Style="{StaticResource IconBtnStyle}" Content="&#x21BB;" Width="20" Height="20" FontSize="10.5"
+                                        <TextBlock x:Name="TxtPeriphTitle" Text="BATTERIES PÉRIPHÉRIQUES" FontSize="10" FontWeight="SemiBold" Foreground="#94A3B8" VerticalAlignment="Center" />
+                                        <Button x:Name="BtnRefreshPeripherals" Style="{StaticResource IconBtnStyle}" Content="&#x21BB;" Width="20" Height="20" FontSize="10.5"
                                                 HorizontalAlignment="Right" ToolTip="Actualiser les batteries" Click="BtnRefreshPeripherals_Click" />
                                     </Grid>
 
@@ -356,7 +356,7 @@
                                             <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
                                         <StackPanel>
-                                            <TextBlock Text="MÉMOIRE VIVE (RAM)" FontSize="10" FontWeight="SemiBold" Foreground="#94A3B8" />
+                                            <TextBlock x:Name="TxtRamTitle" Text="MÉMOIRE VIVE (RAM)" FontSize="10" FontWeight="SemiBold" Foreground="#94A3B8" />
                                             <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
                                                 <TextBlock x:Name="TxtRamPct" Text="0%" FontSize="17" FontWeight="SemiBold" Foreground="#F8FAFC" />
                                                 <TextBlock x:Name="TxtRamDetail" Text="-- / -- Go" FontSize="11" Foreground="#94A3B8" VerticalAlignment="Bottom" Margin="8,0,0,2" />
@@ -413,11 +413,11 @@
                                             <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
                                         <StackPanel Grid.Column="0">
-                                            <TextBlock Text="↓ Réception" FontSize="9.5" Foreground="#94A3B8" />
+                                            <TextBlock x:Name="TxtNetDownLabel" Text="↓ Réception" FontSize="9.5" Foreground="#94A3B8" />
                                             <TextBlock x:Name="TxtNetDown" Text="0 Ko/s" FontSize="12.5" FontWeight="SemiBold" Foreground="#38BDF8" />
                                         </StackPanel>
                                         <StackPanel Grid.Column="1">
-                                            <TextBlock Text="↑ Envoi" FontSize="9.5" Foreground="#94A3B8" />
+                                            <TextBlock x:Name="TxtNetUpLabel" Text="↑ Envoi" FontSize="9.5" Foreground="#94A3B8" />
                                             <TextBlock x:Name="TxtNetUp" Text="0 Ko/s" FontSize="12.5" FontWeight="SemiBold" Foreground="#A78BFA" />
                                         </StackPanel>
                                         <ctrl:SparklineControl x:Name="SparkNet" Grid.Column="2" Width="82" Height="26" VerticalAlignment="Center" AutoScale="True" />
@@ -429,7 +429,7 @@
                             <!-- 9. STORAGE -->
                             <Border x:Name="CardStorage" Tag="storage" Style="{StaticResource GlassCardStyle}">
                                 <StackPanel>
-                                    <TextBlock Text="STOCKAGE" FontSize="10" FontWeight="SemiBold" Foreground="#94A3B8" Margin="0,0,0,5" />
+                                    <TextBlock x:Name="TxtStorageTitle" Text="STOCKAGE" FontSize="10" FontWeight="SemiBold" Foreground="#94A3B8" Margin="0,0,0,5" />
                                     <ItemsControl x:Name="ListDrives">
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate>
@@ -439,8 +439,12 @@
                                                         <RowDefinition Height="Auto" />
                                                     </Grid.RowDefinitions>
                                                     <Grid Grid.Row="0">
-                                                        <TextBlock Text="{Binding Label, Mode=OneWay}" FontSize="11" Foreground="#E2E8F0" />
-                                                        <TextBlock Text="{Binding FreeText, Mode=OneWay}" FontSize="10.5" Foreground="#94A3B8" HorizontalAlignment="Right" />
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="*" />
+                                                            <ColumnDefinition Width="Auto" />
+                                                        </Grid.ColumnDefinitions>
+                                                        <TextBlock Grid.Column="0" Text="{Binding Label, Mode=OneWay}" FontSize="11" Foreground="#E2E8F0" TextTrimming="CharacterEllipsis" Margin="0,0,6,0" />
+                                                        <TextBlock Grid.Column="1" Text="{Binding FreeText, Mode=OneWay}" FontSize="10.5" Foreground="#94A3B8" HorizontalAlignment="Right" />
                                                     </Grid>
                                                     <ProgressBar Grid.Row="1" Height="3.5" Margin="0,3,0,0" Minimum="0" Maximum="100" Value="{Binding UsedPercent, Mode=OneWay}"
                                                                  Background="#1EFFFFFF" Foreground="{Binding BarBrush, Mode=OneWay}" BorderThickness="0" />
@@ -454,13 +458,17 @@
                             <!-- 10. TOP PROCESSES -->
                             <Border x:Name="CardTopProcesses" Tag="topprocs" Style="{StaticResource GlassCardStyle}">
                                 <StackPanel>
-                                    <TextBlock Text="TOP PROCESSUS" FontSize="10" FontWeight="SemiBold" Foreground="#94A3B8" Margin="0,0,0,4" />
+                                    <TextBlock x:Name="TxtTopProcsTitle" Text="TOP PROCESSUS" FontSize="10" FontWeight="SemiBold" Foreground="#94A3B8" Margin="0,0,0,4" />
                                     <ItemsControl x:Name="ListTopProcesses">
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate>
                                                 <Grid Margin="0,1">
-                                                    <TextBlock Text="{Binding Name, Mode=OneWay}" FontSize="11" Foreground="#E2E8F0" TextTrimming="CharacterEllipsis" />
-                                                    <TextBlock Text="{Binding StatsText, Mode=OneWay}" FontSize="10.5" Foreground="#94A3B8" HorizontalAlignment="Right" />
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock Grid.Column="0" Text="{Binding Name, Mode=OneWay}" FontSize="11" Foreground="#E2E8F0" TextTrimming="CharacterEllipsis" Margin="0,0,6,0" />
+                                                    <TextBlock Grid.Column="1" Text="{Binding StatsText, Mode=OneWay}" FontSize="10.5" Foreground="#94A3B8" HorizontalAlignment="Right" />
                                                 </Grid>
                                             </DataTemplate>
                                         </ItemsControl.ItemTemplate>
@@ -478,9 +486,9 @@
                                         </Grid.ColumnDefinitions>
                                         <TextBlock x:Name="TxtAudioDevice" Grid.Column="0" Text="AUDIO" FontSize="10" FontWeight="SemiBold" Foreground="#94A3B8" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                                         <StackPanel Grid.Column="1" Orientation="Horizontal">
-                                            <Button Style="{StaticResource IconBtnStyle}" Content="&#x23EE;" Width="22" Height="20" FontSize="10.5" ToolTip="Piste précédente" Click="BtnMediaPrev_Click" />
-                                            <Button Style="{StaticResource IconBtnStyle}" Content="&#x23EF;" Width="22" Height="20" FontSize="10.5" ToolTip="Lecture / Pause" Click="BtnMediaPlayPause_Click" />
-                                            <Button Style="{StaticResource IconBtnStyle}" Content="&#x23ED;" Width="22" Height="20" FontSize="10.5" ToolTip="Piste suivante" Click="BtnMediaNext_Click" />
+                                            <Button x:Name="BtnMediaPrev" Style="{StaticResource IconBtnStyle}" Content="&#x23EE;" Width="22" Height="20" FontSize="10.5" ToolTip="Piste précédente" Click="BtnMediaPrev_Click" />
+                                            <Button x:Name="BtnMediaPlay" Style="{StaticResource IconBtnStyle}" Content="&#x23EF;" Width="22" Height="20" FontSize="10.5" ToolTip="Lecture / Pause" Click="BtnMediaPlayPause_Click" />
+                                            <Button x:Name="BtnMediaNext" Style="{StaticResource IconBtnStyle}" Content="&#x23ED;" Width="22" Height="20" FontSize="10.5" ToolTip="Piste suivante" Click="BtnMediaNext_Click" />
                                         </StackPanel>
                                     </Grid>
                                     <Grid>
@@ -505,8 +513,8 @@
                                         <Button x:Name="BtnCaffeine" Style="{StaticResource PillBtnStyle}" Margin="0,0,4,0" Click="BtnCaffeine_Click" ToolTip="Empêcher la mise en veille du PC">
                                             <TextBlock x:Name="TxtCaffeine" Text="&#x2615; Veille OK" FontSize="10.5" />
                                         </Button>
-                                        <Button Style="{StaticResource PillBtnStyle}" Margin="2,0" Click="BtnTaskMgr_Click" Content="&#x1F4CA; Tâches" ToolTip="Ouvrir le Gestionnaire des tâches" />
-                                        <Button Style="{StaticResource PillBtnStyle}" Margin="4,0,0,0" Click="BtnLockPc_Click" Content="&#x1F512; Verrouiller" ToolTip="Verrouiller la session Windows" />
+                                        <Button x:Name="BtnTaskMgr" Style="{StaticResource PillBtnStyle}" Margin="2,0" Click="BtnTaskMgr_Click" Content="&#x1F4CA; Tâches" ToolTip="Ouvrir le Gestionnaire des tâches" />
+                                        <Button x:Name="BtnLockPc" Style="{StaticResource PillBtnStyle}" Margin="4,0,0,0" Click="BtnLockPc_Click" Content="&#x1F512; Verrouiller" ToolTip="Verrouiller la session Windows" />
                                     </UniformGrid>
                                     <UniformGrid Columns="3" Margin="0,5,0,0">
                                         <Button x:Name="BtnPowerEco" Style="{StaticResource PillBtnStyle}" Margin="0,0,4,0" Content="Éco" Tag="0" Click="BtnPowerPlan_Click" ToolTip="Mode d'alimentation Économie d'énergie" />
@@ -529,24 +537,33 @@
                             <ScrollViewer VerticalScrollBarVisibility="Auto">
                                 <StackPanel>
                                     <Grid Margin="0,0,0,8">
-                                        <TextBlock Text="PERSONNALISATION DU WIDGET" FontSize="11" FontWeight="SemiBold" Foreground="#F8FAFC" VerticalAlignment="Center" />
-                                        <Button Style="{StaticResource PillBtnStyle}" Content="Terminer" HorizontalAlignment="Right" Click="BtnSettings_Click" />
+                                        <TextBlock x:Name="TxtSettingsTitle" Text="PERSONNALISATION DU WIDGET" FontSize="11" FontWeight="SemiBold" Foreground="#F8FAFC" VerticalAlignment="Center" />
+                                        <Button x:Name="BtnSettingsDone" Style="{StaticResource PillBtnStyle}" Content="Terminer" HorizontalAlignment="Right" Click="BtnSettings_Click" />
                                     </Grid>
 
-                                    <TextBlock Text="MODE D'AFFICHAGE (RÉGLAGES INDÉPENDANTS)" FontSize="9.5" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}" Margin="0,2,0,4" />
+                                    <TextBlock x:Name="TxtLangSection" Text="LANGUE / LANGUAGE" FontSize="9.5" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}" Margin="0,2,0,4" />
+                                    <UniformGrid Columns="5" Margin="0,0,0,8">
+                                        <Button x:Name="BtnLangEn" Style="{StaticResource PillBtnStyle}" Margin="0,0,2,0" Padding="2,4" FontSize="9.5" Content="English" Tag="en" Click="BtnLanguage_Click" />
+                                        <Button x:Name="BtnLangFr" Style="{StaticResource PillBtnStyle}" Margin="2,0" Padding="2,4" FontSize="9.5" Content="Français" Tag="fr" Click="BtnLanguage_Click" />
+                                        <Button x:Name="BtnLangDe" Style="{StaticResource PillBtnStyle}" Margin="2,0" Padding="2,4" FontSize="9.5" Content="Deutsch" Tag="de" Click="BtnLanguage_Click" />
+                                        <Button x:Name="BtnLangEs" Style="{StaticResource PillBtnStyle}" Margin="2,0" Padding="2,4" FontSize="9.5" Content="Español" Tag="es" Click="BtnLanguage_Click" />
+                                        <Button x:Name="BtnLangRu" Style="{StaticResource PillBtnStyle}" Margin="2,0,0,0" Padding="2,4" FontSize="9.5" Content="Русский" Tag="ru" Click="BtnLanguage_Click" />
+                                    </UniformGrid>
+
+                                    <TextBlock x:Name="TxtModeSection" Text="MODE D'AFFICHAGE (RÉGLAGES INDÉPENDANTS)" FontSize="9.5" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}" Margin="0,2,0,4" TextWrapping="Wrap" />
                                     <UniformGrid Columns="3" Margin="0,0,0,4">
                                         <Button x:Name="BtnModeWidget" Style="{StaticResource PillBtnStyle}" Margin="0,0,3,0" Content="Widget" Tag="0" Click="BtnDisplayMode_Click" />
                                         <Button x:Name="BtnModeCompact" Style="{StaticResource PillBtnStyle}" Margin="2,0" Content="Compact" Tag="1" Click="BtnDisplayMode_Click" />
                                         <Button x:Name="BtnModeBar" Style="{StaticResource PillBtnStyle}" Margin="3,0,0,0" Content="Sur barre" Tag="2" Click="BtnDisplayMode_Click" />
                                     </UniformGrid>
-                                    <TextBlock x:Name="TxtSettingsModeBanner" Text="Profil actif : Widget étendu" FontSize="10" Foreground="#94A3B8" Margin="0,0,0,6" />
+                                    <TextBlock x:Name="TxtSettingsModeBanner" Text="Profil actif : Widget étendu" FontSize="10" Foreground="#94A3B8" Margin="0,0,0,6" TextWrapping="Wrap" />
 
                                     <Grid Margin="0,0,0,6">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="Auto" />
                                             <ColumnDefinition Width="*" />
                                         </Grid.ColumnDefinitions>
-                                        <TextBlock Text="Taille globale" FontSize="11.5" Foreground="#E2E8F0" VerticalAlignment="Center" Margin="0,0,10,0" />
+                                        <TextBlock x:Name="TxtScaleLabel" Text="Taille globale" FontSize="11.5" Foreground="#E2E8F0" VerticalAlignment="Center" Margin="0,0,10,0" />
                                         <UniformGrid Grid.Column="1" Columns="3">
                                             <Button x:Name="BtnScaleS" Style="{StaticResource PillBtnStyle}" Margin="0,0,3,0" Content="Petit" Tag="0.88" Click="BtnScalePreset_Click" />
                                             <Button x:Name="BtnScaleM" Style="{StaticResource PillBtnStyle}" Margin="2,0" Content="Normal" Tag="1.0" Click="BtnScalePreset_Click" />
@@ -555,7 +572,7 @@
                                     </Grid>
 
                                     <StackPanel x:Name="PanelBarOptions" Visibility="Collapsed" Margin="0,0,0,6">
-                                        <TextBlock Text="OPTIONS SUR LA BARRE DES TÂCHES" FontSize="9.5" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}" Margin="0,2,0,4" />
+                                        <TextBlock x:Name="TxtBarOptionsHeader" Text="OPTIONS SUR LA BARRE DES TÂCHES" FontSize="9.5" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}" Margin="0,2,0,4" />
                                         <UniformGrid Columns="4" Margin="0,0,0,4">
                                             <Button x:Name="BtnBarPosTop" Style="{StaticResource PillBtnStyle}" Margin="0,0,2,0" Content="Gauche" Tag="0" Click="BtnBarPos_Click" />
                                             <Button x:Name="BtnBarPosBot" Style="{StaticResource PillBtnStyle}" Margin="2,0" Content="Droite" Tag="1" Click="BtnBarPos_Click" />
@@ -563,25 +580,25 @@
                                             <Button x:Name="BtnBarPosFree" Style="{StaticResource PillBtnStyle}" Margin="2,0,0,0" Content="Libre" Tag="2" Click="BtnBarPos_Click" />
                                         </UniformGrid>
                                         <CheckBox x:Name="ChkBarTransparent" Style="{StaticResource ToggleSwitchStyle}" Content="Fond transparent (fusionné avec la barre)" Checked="SettingToggle_Changed" Unchecked="SettingToggle_Changed" />
-                                        <TextBlock Text="Écran cible" FontSize="10.5" Foreground="#CBD5E1" Margin="0,4,0,3" />
+                                        <TextBlock x:Name="TxtBarScreenHeader" Text="Écran cible" FontSize="10.5" Foreground="#CBD5E1" Margin="0,4,0,3" />
                                         <WrapPanel x:Name="PanelBarScreens" Orientation="Horizontal" />
                                     </StackPanel>
 
-                                    <TextBlock Text="PROFILS RAPIDES" FontSize="9.5" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}" Margin="0,2,0,4" />
+                                    <TextBlock x:Name="TxtPresetsHeader" Text="PROFILS RAPIDES" FontSize="9.5" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}" Margin="0,2,0,4" />
                                     <UniformGrid Columns="3" Margin="0,0,0,8">
-                                        <Button Style="{StaticResource PillBtnStyle}" Margin="0,0,3,0" Content="Complet" Tag="full" Click="BtnPreset_Click" />
-                                        <Button Style="{StaticResource PillBtnStyle}" Margin="2,0" Content="Gaming HUD" Tag="gaming" Click="BtnPreset_Click" />
-                                        <Button Style="{StaticResource PillBtnStyle}" Margin="3,0,0,0" Content="Minimal" Tag="minimal" Click="BtnPreset_Click" />
+                                        <Button x:Name="BtnPresetFull" Style="{StaticResource PillBtnStyle}" Margin="0,0,3,0" Content="Complet" Tag="full" Click="BtnPreset_Click" />
+                                        <Button x:Name="BtnPresetGaming" Style="{StaticResource PillBtnStyle}" Margin="2,0" Content="Gaming HUD" Tag="gaming" Click="BtnPreset_Click" />
+                                        <Button x:Name="BtnPresetMinimal" Style="{StaticResource PillBtnStyle}" Margin="3,0,0,0" Content="Minimal" Tag="minimal" Click="BtnPreset_Click" />
                                     </UniformGrid>
 
                                     <StackPanel x:Name="PanelColumnsSection">
-                                        <TextBlock Text="COLONNES (WIDGET)" FontSize="9.5" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}" Margin="0,0,0,4" />
+                                        <TextBlock x:Name="TxtColsHeader" Text="COLONNES (WIDGET)" FontSize="9.5" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}" Margin="0,0,0,4" />
                                         <Grid Margin="0,0,0,6">
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="Auto" />
                                                 <ColumnDefinition Width="*" />
                                             </Grid.ColumnDefinitions>
-                                            <TextBlock Text="Colonnes" FontSize="11.5" Foreground="#E2E8F0" VerticalAlignment="Center" Margin="0,0,10,0" />
+                                            <TextBlock x:Name="TxtColsLabel" Text="Colonnes" FontSize="11.5" Foreground="#E2E8F0" VerticalAlignment="Center" Margin="0,0,10,0" />
                                             <UniformGrid Grid.Column="1" Columns="4">
                                                 <Button x:Name="BtnColAuto" Style="{StaticResource PillBtnStyle}" Margin="0,0,3,0" Content="Auto" Tag="0" Click="BtnColMode_Click" />
                                                 <Button x:Name="BtnCol1" Style="{StaticResource PillBtnStyle}" Margin="2,0" Content="1" Tag="1" Click="BtnColMode_Click" />
@@ -594,12 +611,12 @@
                                     <StackPanel x:Name="PanelOrderSection" Margin="0,0,0,8">
                                         <Grid Margin="0,0,0,4">
                                             <TextBlock x:Name="TxtOrderHeader" Text="ORDRE &amp; TAILLE DES WIDGETS" FontSize="9.5" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" />
-                                            <Button Style="{StaticResource PillBtnStyle}" Content="Réinitialiser" HorizontalAlignment="Right" Padding="6,2" FontSize="10" Click="BtnResetOrder_Click" />
+                                            <Button x:Name="BtnResetOrder" Style="{StaticResource PillBtnStyle}" Content="Réinitialiser" HorizontalAlignment="Right" Padding="6,2" FontSize="10" Click="BtnResetOrder_Click" />
                                         </Grid>
                                         <StackPanel x:Name="PanelOrderList" />
                                     </StackPanel>
 
-                                    <TextBlock Text="MODULES VISIBLES" FontSize="9.5" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}" Margin="0,2,0,4" />
+                                    <TextBlock x:Name="TxtModulesHeader" Text="MODULES VISIBLES" FontSize="9.5" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}" Margin="0,2,0,4" />
                                     <CheckBox x:Name="ChkClock" Style="{StaticResource ToggleSwitchStyle}" Content="Horloge &amp; Date" Checked="SettingToggle_Changed" Unchecked="SettingToggle_Changed" />
                                     <CheckBox x:Name="ChkSeconds" Style="{StaticResource ToggleSwitchStyle}" Content="Afficher les secondes" Checked="SettingToggle_Changed" Unchecked="SettingToggle_Changed" />
                                     <CheckBox x:Name="ChkUptime" Style="{StaticResource ToggleSwitchStyle}" Content="Temps d'activité (Uptime)" Checked="SettingToggle_Changed" Unchecked="SettingToggle_Changed" />
@@ -623,13 +640,13 @@
 
                                     <Separator Background="#20FFFFFF" Margin="0,8" />
 
-                                    <TextBlock Text="PERFORMANCE &amp; CONFORT" FontSize="9.5" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}" Margin="0,0,0,4" />
+                                    <TextBlock x:Name="TxtPerfHeader" Text="PERFORMANCE &amp; CONFORT" FontSize="9.5" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}" Margin="0,0,0,4" />
                                     <Grid Margin="0,0,0,6">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="Auto" />
                                             <ColumnDefinition Width="*" />
                                         </Grid.ColumnDefinitions>
-                                        <TextBlock Text="Rafraîch." FontSize="11.5" Foreground="#E2E8F0" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                        <TextBlock x:Name="TxtRefreshLabel" Text="Rafraîch." FontSize="11.5" Foreground="#E2E8F0" VerticalAlignment="Center" Margin="0,0,8,0" />
                                         <UniformGrid Grid.Column="1" Columns="4">
                                             <Button x:Name="BtnRate500" Style="{StaticResource PillBtnStyle}" Margin="0,0,3,0" Content="0.5s" Tag="500" Click="BtnRefreshRate_Click" />
                                             <Button x:Name="BtnRate1000" Style="{StaticResource PillBtnStyle}" Margin="2,0" Content="1s" Tag="1000" Click="BtnRefreshRate_Click" />
@@ -643,7 +660,7 @@
 
                                     <Separator Background="#20FFFFFF" Margin="0,8" />
 
-                                    <TextBlock Text="VILLE MÉTÉO (OPEN-METEO)" FontSize="9.5" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}" Margin="0,0,0,4" />
+                                    <TextBlock x:Name="TxtCityHeader" Text="VILLE MÉTÉO (OPEN-METEO)" FontSize="9.5" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}" Margin="0,0,0,4" />
                                     <Grid>
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*" />
@@ -651,7 +668,7 @@
                                         </Grid.ColumnDefinitions>
                                         <TextBox x:Name="TxtCitySearch" Background="#24FFFFFF" Foreground="#F8FAFC" BorderBrush="#30FFFFFF" BorderThickness="1"
                                                  Padding="6,4" FontSize="11" CaretBrush="#F8FAFC" KeyDown="TxtCitySearch_KeyDown" />
-                                        <Button Grid.Column="1" Style="{StaticResource PillBtnStyle}" Content="Chercher" Margin="6,0,0,0" Click="BtnSearchCity_Click" />
+                                        <Button x:Name="BtnSearchCity" Grid.Column="1" Style="{StaticResource PillBtnStyle}" Content="Chercher" Margin="6,0,0,0" Click="BtnSearchCity_Click" />
                                     </Grid>
                                     <ListBox x:Name="ListCityResults" Visibility="Collapsed" MaxHeight="100" Margin="0,4,0,0"
                                              Background="#D90F172A" Foreground="#E2E8F0" BorderBrush="#30FFFFFF" FontSize="11"
@@ -665,26 +682,26 @@
 
                                     <Separator Background="#20FFFFFF" Margin="0,8" />
 
-                                    <TextBlock Text="APPARENCE &amp; COMPORTEMENT" FontSize="9.5" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}" Margin="0,0,0,4" />
+                                    <TextBlock x:Name="TxtAppearanceHeader" Text="APPARENCE &amp; COMPORTEMENT" FontSize="9.5" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}" Margin="0,0,0,4" />
                                     <Grid Margin="0,2,0,6">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="Auto" />
                                             <ColumnDefinition Width="*" />
                                             <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
-                                        <TextBlock Text="Opacité" FontSize="11.5" Foreground="#E2E8F0" VerticalAlignment="Center" />
+                                        <TextBlock x:Name="TxtOpacityLabel" Text="Opacité" FontSize="11.5" Foreground="#E2E8F0" VerticalAlignment="Center" />
                                         <Slider x:Name="SliderOpacity" Grid.Column="1" Minimum="45" Maximum="100" Value="90" Margin="10,0"
                                                 VerticalAlignment="Center" ValueChanged="SliderOpacity_ValueChanged" />
                                         <TextBlock x:Name="TxtOpacityPct" Grid.Column="2" Text="90%" FontSize="11" Foreground="#94A3B8" Width="34" TextAlignment="Right" VerticalAlignment="Center" />
                                     </Grid>
 
                                     <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
-                                        <TextBlock Text="Thème" FontSize="11.5" Foreground="#E2E8F0" VerticalAlignment="Center" Margin="0,0,12,0" />
-                                        <Button Width="20" Height="20" Margin="0,0,6,0" Tag="Cyan" Click="BtnTheme_Click" ToolTip="Cyan" Background="#38BDF8" Style="{StaticResource PillBtnStyle}" Padding="0" />
-                                        <Button Width="20" Height="20" Margin="0,0,6,0" Tag="Emerald" Click="BtnTheme_Click" ToolTip="Émeraude" Background="#34D399" Style="{StaticResource PillBtnStyle}" Padding="0" />
-                                        <Button Width="20" Height="20" Margin="0,0,6,0" Tag="Violet" Click="BtnTheme_Click" ToolTip="Violet" Background="#A78BFA" Style="{StaticResource PillBtnStyle}" Padding="0" />
-                                        <Button Width="20" Height="20" Margin="0,0,6,0" Tag="Amber" Click="BtnTheme_Click" ToolTip="Ambre" Background="#FBBF24" Style="{StaticResource PillBtnStyle}" Padding="0" />
-                                        <Button Width="20" Height="20" Margin="0,0,6,0" Tag="Rose" Click="BtnTheme_Click" ToolTip="Corail" Background="#FB7185" Style="{StaticResource PillBtnStyle}" Padding="0" />
+                                        <TextBlock x:Name="TxtThemeLabel" Text="Thème" FontSize="11.5" Foreground="#E2E8F0" VerticalAlignment="Center" Margin="0,0,12,0" />
+                                        <Button x:Name="BtnThemeCyan" Width="20" Height="20" Margin="0,0,6,0" Tag="Cyan" Click="BtnTheme_Click" ToolTip="Cyan" Background="#38BDF8" Style="{StaticResource PillBtnStyle}" Padding="0" />
+                                        <Button x:Name="BtnThemeEmerald" Width="20" Height="20" Margin="0,0,6,0" Tag="Emerald" Click="BtnTheme_Click" ToolTip="Émeraude" Background="#34D399" Style="{StaticResource PillBtnStyle}" Padding="0" />
+                                        <Button x:Name="BtnThemeViolet" Width="20" Height="20" Margin="0,0,6,0" Tag="Violet" Click="BtnTheme_Click" ToolTip="Violet" Background="#A78BFA" Style="{StaticResource PillBtnStyle}" Padding="0" />
+                                        <Button x:Name="BtnThemeAmber" Width="20" Height="20" Margin="0,0,6,0" Tag="Amber" Click="BtnTheme_Click" ToolTip="Ambre" Background="#FBBF24" Style="{StaticResource PillBtnStyle}" Padding="0" />
+                                        <Button x:Name="BtnThemeRose" Width="20" Height="20" Margin="0,0,6,0" Tag="Rose" Click="BtnTheme_Click" ToolTip="Corail" Background="#FB7185" Style="{StaticResource PillBtnStyle}" Padding="0" />
                                     </StackPanel>
 
                                     <CheckBox x:Name="ChkAlwaysOnTop" Style="{StaticResource ToggleSwitchStyle}" Content="Toujours au premier plan" Checked="SettingToggle_Changed" Unchecked="SettingToggle_Changed" />
@@ -696,8 +713,8 @@
                                             <ColumnDefinition Width="*" />
                                             <ColumnDefinition Width="*" />
                                         </Grid.ColumnDefinitions>
-                                        <Button Grid.Column="0" Style="{StaticResource PillBtnStyle}" Content="Recentrer" Margin="0,0,4,0" Click="BtnResetPosition_Click" />
-                                        <Button Grid.Column="1" Style="{StaticResource PillBtnStyle}" Content="Quitter PulseDesk" Margin="4,0,0,0" Foreground="#FCA5A5" Click="BtnExitApp_Click" />
+                                        <Button x:Name="BtnResetPosition" Grid.Column="0" Style="{StaticResource PillBtnStyle}" Content="Recentrer" Margin="0,0,4,0" Click="BtnResetPosition_Click" />
+                                        <Button x:Name="BtnExitApp" Grid.Column="1" Style="{StaticResource PillBtnStyle}" Content="Quitter PulseDesk" Margin="4,0,0,0" Foreground="#FCA5A5" Click="BtnExitApp_Click" />
                                     </Grid>
                                 </StackPanel>
                             </ScrollViewer>

@@ -179,7 +179,13 @@
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
-                            <ContentPresenter Grid.Column="0" VerticalAlignment="Center" Margin="0,0,8,0" />
+                            <ContentPresenter Grid.Column="0" VerticalAlignment="Center" Margin="0,0,8,0">
+                                <ContentPresenter.Resources>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="TextWrapping" Value="Wrap" />
+                                    </Style>
+                                </ContentPresenter.Resources>
+                            </ContentPresenter>
                             <Border x:Name="Track" Grid.Column="1" Width="34" Height="18" CornerRadius="9"
                                     Background="#334155" BorderBrush="#26FFFFFF" BorderThickness="1" VerticalAlignment="Center">
                                 <Border x:Name="Thumb" Width="12" Height="12" CornerRadius="6"

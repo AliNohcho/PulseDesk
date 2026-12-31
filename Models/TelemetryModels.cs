@@ -24,6 +24,8 @@ namespace PulseDesk.Models
         public bool IsSleeping { get; set; }
         public string Source { get; set; }
         public string StatusNote { get; set; }
+        public string StatusKey { get; set; }
+        public string NameKey { get; set; }
 
         public string KindLabel
         {
@@ -31,11 +33,11 @@ namespace PulseDesk.Models
             {
                 switch (Kind)
                 {
-                    case PeripheralKind.Mouse: return "Souris";
-                    case PeripheralKind.Keyboard: return "Clavier";
-                    case PeripheralKind.Headset: return "Casque";
-                    case PeripheralKind.Controller: return "Manette";
-                    case PeripheralKind.SystemBattery: return "Batterie PC";
+                    case PeripheralKind.Mouse: return PulseDesk.Services.Loc.Get("kind_mouse");
+                    case PeripheralKind.Keyboard: return PulseDesk.Services.Loc.Get("kind_keyboard");
+                    case PeripheralKind.Headset: return PulseDesk.Services.Loc.Get("kind_headset");
+                    case PeripheralKind.Controller: return PulseDesk.Services.Loc.Get("kind_controller");
+                    case PeripheralKind.SystemBattery: return PulseDesk.Services.Loc.Get("kind_sysbat");
                     default: return "Bluetooth";
                 }
             }

@@ -201,6 +201,7 @@ namespace PulseDesk.Models
         [DataMember] public bool BarReserveSpace { get; set; }
 
         // Shared global settings across modes
+        [DataMember] public string Language { get; set; }
         [DataMember] public string AccentTheme { get; set; }
         [DataMember] public int RefreshIntervalMs { get; set; } // 500, 1000, 2000, 5000
         [DataMember] public bool GlobalHotkeyEnabled { get; set; } // Alt+P
@@ -278,6 +279,7 @@ namespace PulseDesk.Models
 
         public void ApplyDefaults()
         {
+            Language = DetectDefaultLanguage();
             WindowWidth = 348;
             WindowHeight = 790;
             Opacity = 0.90;
@@ -536,6 +538,11 @@ namespace PulseDesk.Models
             if (BarMonitorDevice == null)
                 BarMonitorDevice = "";
 
+            if (string.IsNullOrWhiteSpace(Language))
+                Language = DetectDefaultLanguage();
+            Language = PulseDesk.Services.Loc.NormalizeLang(Language);
+            PulseDesk.Services.Loc.Current = Language;
+
             if (RefreshIntervalMs != 500 && RefreshIntervalMs != 1000 && RefreshIntervalMs != 2000 && RefreshIntervalMs != 5000)
                 RefreshIntervalMs = 1000;
             if (HighGpuTempThreshold < 70 || HighGpuTempThreshold > 105)
@@ -570,6 +577,18 @@ namespace PulseDesk.Models
                 ModuleSizes = new Dictionary<string, int>();
             if (ModuleSpans == null)
                 ModuleSpans = new Dictionary<string, int>();
+        }
+
+        private static string DetectDefaultLanguage()
+        {
+            try
+            {
+                string two = System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.ToLowerInvariant();
+                if (two == "fr" || two == "en" || two == "de" || two == "es" || two == "ru")
+                    return two;
+            }
+            catch { }
+            return "en";
         }
 
         private static string GetConfigPath()

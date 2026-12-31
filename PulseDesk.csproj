@@ -15,6 +15,7 @@
     <Deterministic>true</Deterministic>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <LangVersion>5</LangVersion>
+    <CodePage>65001</CodePage>
   </PropertyGroup>
   <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Release|x64' ">
     <PlatformTarget>x64</PlatformTarget>
@@ -75,6 +76,7 @@
     <Compile Include="Services\AudioControlService.cs" />
     <Compile Include="Services\AutoStartService.cs" />
     <Compile Include="Services\GpuTelemetryService.cs" />
+    <Compile Include="Services\LocalizationService.cs" />
     <Compile Include="Services\NetworkTelemetryService.cs" />
     <Compile Include="Services\PeripheralBatteryService.cs" />
     <Compile Include="Services\SystemTelemetryService.cs" />

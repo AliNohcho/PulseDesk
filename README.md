@@ -13,7 +13,7 @@ Application de bureau et overlay Windows 11 léger, sécurisé et ultra-rapide (
 ### Mode Compact
 ![PulseDesk Mode Compact](screenshots/mode-compact.png)
 
-### Panneau de personnalisation (profils indépendants par mode, sélecteur d'écran & G/D)
+### Panneau de personnalisation (multilingue, profils indépendants, sélecteur d'écran & G/D)
 ![PulseDesk Paramètres](screenshots/settings-panel.png)
 
 ### Intégration directe sur la barre des tâches Windows 11
@@ -28,6 +28,7 @@ Application de bureau et overlay Windows 11 léger, sécurisé et ultra-rapide (
 
 ## Fonctionnalités
 
+- **Multilingue (5 langues intégrées)** : **English**, **Français**, **Deutsch**, **Español** et **Русский** avec changement instantané dans les Paramètres ou la zone de notification (unités, dates, météo Open-Meteo et statuts traduits en direct).
 - **3 modes à profils indépendants** (*Widget étendu*, *Compact* et *Sur barre*) : chaque mode mémorise ses propres modules, opacité, échelle globale, position, dimensions, verrouillage et ordre.
 - **Intégration directe dans la barre des tâches Windows 11** (`Shell_TrayWnd` et `Shell_SecondaryTrayWnd`) :
   - Choix de l'écran en multi-écrans (`E1`, `E2`…, menu zone de notification et Paramètres).

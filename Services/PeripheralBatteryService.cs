@@ -315,7 +315,8 @@ namespace PulseDesk.Services
                                     IsConnected = false,
                                     IsSleeping = true,
                                     Source = cachedSlot.Source,
-                                    StatusNote = "En veille"
+                                    StatusKey = "note_sleep",
+                                    StatusNote = Loc.Get("note_sleep")
                                 });
                             }
                             continue;
@@ -414,7 +415,8 @@ namespace PulseDesk.Services
                                 IsConnected = !isSleeping,
                                 IsSleeping = isSleeping,
                                 Source = "HID++ 2.0",
-                                StatusNote = isSleeping ? "En veille" : (charging ? "En charge" : "")
+                                StatusKey = isSleeping ? "note_sleep" : (charging ? "note_charge" : ""),
+                                StatusNote = isSleeping ? Loc.Get("note_sleep") : (charging ? Loc.Get("note_charge") : "")
                             });
                         }
                     }
@@ -490,7 +492,8 @@ namespace PulseDesk.Services
                             IsConnected = false,
                             IsSleeping = true,
                             Source = c.Source,
-                            StatusNote = "En veille"
+                            StatusKey = "note_sleep",
+                            StatusNote = Loc.Get("note_sleep")
                         });
                     }
                 }
@@ -566,7 +569,8 @@ namespace PulseDesk.Services
                     IsConnected = false,
                     IsSleeping = true,
                     Source = c.Source,
-                    StatusNote = "En veille"
+                    StatusKey = "note_sleep",
+                    StatusNote = Loc.Get("note_sleep")
                 });
             }
         }
@@ -773,7 +777,7 @@ namespace PulseDesk.Services
 
         private static string CleanLogitechName(string raw)
         {
-            if (string.IsNullOrWhiteSpace(raw)) return "Périphérique Logitech";
+            if (string.IsNullOrWhiteSpace(raw)) return Loc.Get("name_logi_dev");
             return raw
                 .Replace("LS TKL", "Lightspeed TKL")
                 .Replace("LIGHTSPEED", "Lightspeed")
@@ -843,7 +847,8 @@ namespace PulseDesk.Services
                         IsConnected = connected,
                         IsSleeping = false,
                         Source = "HyperX HID",
-                        StatusNote = connected ? (charging ? "En charge" : "") : "Éteint / Hors portée"
+                        StatusKey = connected ? (charging ? "note_charge" : "") : "note_off",
+                        StatusNote = connected ? (charging ? Loc.Get("note_charge") : "") : Loc.Get("note_off")
                     });
                 }
                 finally
@@ -916,7 +921,8 @@ namespace PulseDesk.Services
                                     IsCharging = charging,
                                     IsConnected = true,
                                     Source = "Sony HID",
-                                    StatusNote = charging ? "En charge" : ""
+                                    StatusKey = charging ? "note_charge" : "",
+                                    StatusNote = charging ? Loc.Get("note_charge") : ""
                                 });
                             }
                         }
@@ -977,16 +983,18 @@ namespace PulseDesk.Services
                     string name = ReadPnpStringProp(devInfo, ref devData, friendlyKey);
                     if (string.IsNullOrWhiteSpace(name))
                         name = ReadPnpStringProp(devInfo, ref devData, nameKey);
-                    if (string.IsNullOrWhiteSpace(name))
-                        name = "Périphérique Bluetooth";
+                    bool unnamedBt = string.IsNullOrWhiteSpace(name);
+                    if (unnamedBt)
+                        name = Loc.Get("name_bt_dev");
 
-                    string id = "pnp:" + name;
+                    string id = "pnp:" + (unnamedBt ? "bt_generic" : name);
                     if (!seenIds.Add(id)) continue;
 
                     results.Add(new PeripheralBatteryInfo
                     {
                         Id = id,
                         Name = name,
+                        NameKey = unnamedBt ? "name_bt_dev" : null,
                         Kind = GuessKindFromName(name),
                         Percentage = pct,
                         IsCharging = false,
@@ -1032,13 +1040,15 @@ namespace PulseDesk.Services
                 results.Add(new PeripheralBatteryInfo
                 {
                     Id = "system:battery",
-                    Name = "Batterie Système",
+                    Name = Loc.Get("name_sys_bat"),
+                    NameKey = "name_sys_bat",
                     Kind = PeripheralKind.SystemBattery,
                     Percentage = pct,
                     IsCharging = charging,
                     IsConnected = true,
                     Source = "Windows ACPI",
-                    StatusNote = charging ? "Secteur" : ""
+                    StatusKey = charging ? "note_ac" : "",
+                    StatusNote = charging ? Loc.Get("note_ac") : ""
                 });
             }
         }

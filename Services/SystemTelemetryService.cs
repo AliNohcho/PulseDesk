@@ -189,7 +189,7 @@ namespace PulseDesk.Services
                     list.Add(new DriveStats
                     {
                         Name = d.Name.TrimEnd('\\'),
-                        VolumeLabel = string.IsNullOrWhiteSpace(d.VolumeLabel) ? "Disque" : d.VolumeLabel,
+                        VolumeLabel = string.IsNullOrWhiteSpace(d.VolumeLabel) ? "" : d.VolumeLabel,
                         TotalGb = totalGb,
                         FreeGb = freeGb,
                         UsedGb = usedGb,

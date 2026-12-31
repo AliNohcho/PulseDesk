@@ -99,7 +99,8 @@ namespace PulseDesk.Services
             try
             {
                 string encoded = Uri.EscapeDataString(query.Trim());
-                string url = "https://geocoding-api.open-meteo.com/v1/search?name=" + encoded + "&count=6&language=fr&format=json";
+                string lang = Uri.EscapeDataString(Loc.Current);
+                string url = "https://geocoding-api.open-meteo.com/v1/search?name=" + encoded + "&count=6&language=" + lang + "&format=json";
                 string json = await DownloadStringAsync(url);
                 var data = Deserialize<OpenMeteoGeoResponse>(json);
                 if (data != null && data.results != null)
@@ -131,29 +132,37 @@ namespace PulseDesk.Services
             }
         }
 
+        public static string GetWmoDescription(int code, bool isDay)
+        {
+            string desc;
+            string glyph;
+            MapWmoCode(code, isDay, out desc, out glyph);
+            return desc;
+        }
+
         private static void MapWmoCode(int code, bool isDay, out string desc, out string glyph)
         {
             switch (code)
             {
                 case 0:
-                    desc = isDay ? "Ensoleillé" : "Nuit claire";
+                    desc = Loc.Get(isDay ? "wmo_sun" : "wmo_clear_night");
                     glyph = isDay ? "sun" : "moon";
                     return;
                 case 1:
-                    desc = isDay ? "Peu nuageux" : "Nuit dégagée";
+                    desc = Loc.Get(isDay ? "wmo_partly_day" : "wmo_partly_night");
                     glyph = isDay ? "partly" : "moon";
                     return;
                 case 2:
-                    desc = "Partiellement nuageux";
+                    desc = Loc.Get("wmo_partly_cloudy");
                     glyph = "partly";
                     return;
                 case 3:
-                    desc = "Couvert";
+                    desc = Loc.Get("wmo_overcast");
                     glyph = "cloud";
                     return;
                 case 45:
                 case 48:
-                    desc = "Brouillard";
+                    desc = Loc.Get("wmo_fog");
                     glyph = "cloud";
                     return;
                 case 51:
@@ -161,7 +170,7 @@ namespace PulseDesk.Services
                 case 55:
                 case 56:
                 case 57:
-                    desc = "Bruine";
+                    desc = Loc.Get("wmo_drizzle");
                     glyph = "rain";
                     return;
                 case 61:
@@ -172,7 +181,7 @@ namespace PulseDesk.Services
                 case 80:
                 case 81:
                 case 82:
-                    desc = "Pluie";
+                    desc = Loc.Get("wmo_rain");
                     glyph = "rain";
                     return;
                 case 71:
@@ -181,17 +190,17 @@ namespace PulseDesk.Services
                 case 77:
                 case 85:
                 case 86:
-                    desc = "Neige";
+                    desc = Loc.Get("wmo_snow");
                     glyph = "snow";
                     return;
                 case 95:
                 case 96:
                 case 99:
-                    desc = "Orage";
+                    desc = Loc.Get("wmo_storm");
                     glyph = "storm";
                     return;
                 default:
-                    desc = "Variable";
+                    desc = Loc.Get("wmo_variable");
                     glyph = "cloud";
                     return;
             }

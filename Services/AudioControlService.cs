@@ -14,7 +14,7 @@ namespace PulseDesk.Services
         private IMMDevice _cachedDevice;
         private IAudioEndpointVolume _cachedVol;
         private string _cachedDeviceId;
-        private string _cachedDeviceName = "Audio Windows";
+        private string _cachedDeviceName = null;
         private DateTime _lastEndpointCheckUtc = DateTime.MinValue;
         private bool _disposed;
 
@@ -318,7 +318,7 @@ namespace PulseDesk.Services
             try
             {
                 if (device.OpenPropertyStore(STGM_READ, out props) != 0 || props == null)
-                    return "Audio";
+                    return Loc.Get("audio_default_dev");
 
                 // PKEY_Device_FriendlyName: {A45C254E-DF1C-4EFD-8020-67D146A850E0}, 14
                 var key = new PROPERTYKEY
@@ -350,7 +350,7 @@ namespace PulseDesk.Services
             {
                 if (props != null) Marshal.ReleaseComObject(props);
             }
-            return "Audio Windows";
+            return Loc.Get("audio_default_dev");
         }
     }
 }
