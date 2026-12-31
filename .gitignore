@@ -1,0 +1,17 @@
+# Build outputs
+bin/
+obj/
+*.exe
+*.pdb
+
+# Visual Studio / IDE user files
+.vs/
+*.user
+*.suo
+*.cache
+
+# Local runtime & scratch
+scratch/
+peripherals_cache.json
+config.json
+error.log

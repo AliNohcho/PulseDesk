@@ -1,0 +1,28 @@
+# PulseDesk
+
+Application de bureau et overlay Windows 11 léger, sécurisé et ultra-rapide (C# / WPF, .NET Framework 4.8 x64, zéro dépendance externe).
+
+## Fonctionnalités
+
+- **3 modes à profils indépendants** (*Widget étendu*, *Compact* et *Sur barre*) : chaque mode mémorise ses propres modules, opacité, échelle globale, position, dimensions, verrouillage et ordre.
+- **Intégration directe dans la barre des tâches Windows 11** (`Shell_TrayWnd` et `Shell_SecondaryTrayWnd`) :
+  - Choix de l'écran en multi-écrans (`E1`, `E2`…, menu zone de notification et Paramètres).
+  - Position **Gauche**, **Droite**, **Scindé (`G + D`)** (pour encadrer les icônes centrées sur un écran vertical) ou **Libre**.
+  - **Fond transparent adaptatif** au thème clair/sombre Windows (`SystemUsesLightTheme`).
+- **Télémétrie matérielle & système à faible empreinte** :
+  - **CPU / RAM / Disques / Top 3 Processus** (`GetSystemTimes`, `CallNtPowerInformation`, `NtQuerySystemInformation`, `GlobalMemoryStatusEx`).
+  - **GPU AMD/Direct3D** (`atiadlxx.dll` + `pdh.dll` + registre).
+  - **Réseau & Ping** (débits `↓`/`↑` en Mo/s ou Mbit/s, cumul session, ping asynchrone `1.1.1.1`).
+  - **Batteries périphériques sans fil** : Logitech HID++ 2.0 (`0x046D`), HyperX Cloud III Wireless (`0x03F0:0x05B7`), Sony DualSense (`0x054C`), Bluetooth PnP et batterie système.
+  - **Audio Core Audio COM**, **Météo Open-Meteo (HTTPS)**, **Minuteur Focus**, **Actions rapides** (Verrouiller, Anti-veille, Plans d'alimentation).
+- **Modularité complète** : grille responsive multi-colonnes (`Auto`, `1`, `2`, `3`), glisser-déposer (`✥`), taille par carte (`S / M / L`) et largeur (`1 col / Large`), raccourcis globaux `Alt+P` (Afficher/Masquer) et `Ctrl+Alt+P` (Mode Fantôme).
+
+## Compilation
+
+Requiert Windows et `.NET Framework 4.8` / MSBuild (`Framework64\v4.0.30319`) :
+
+```powershell
+.\build.ps1
+```
+
+L'exécutable est généré dans `bin\Release\PulseDesk.exe`.

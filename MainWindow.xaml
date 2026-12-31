@@ -1,0 +1,729 @@
+<Window x:Class="PulseDesk.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ctrl="clr-namespace:PulseDesk.Controls"
+        Title="PulseDesk"
+        Width="348"
+        Height="790"
+        MinWidth="280"
+        MinHeight="38"
+        SizeToContent="Manual"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        ResizeMode="NoResize"
+        ShowInTaskbar="False"
+        Loaded="Window_Loaded"
+        Closing="Window_Closing"
+        SizeChanged="Window_SizeChanged"
+        MouseLeftButtonDown="Window_MouseLeftButtonDown">
+
+    <Grid>
+        <!-- Zero-cost subtle outer shadow ring -->
+        <Border x:Name="ShadowRing" Margin="4" CornerRadius="17" BorderBrush="#2A000000" BorderThickness="3">
+            <Border x:Name="RootShell"
+                    CornerRadius="15"
+                    BorderBrush="#33FFFFFF"
+                    BorderThickness="1"
+                    Background="#E60D121B">
+
+                <Grid x:Name="RootContentGrid" Margin="12,10,12,8">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+
+                    <!-- HEADER BAR (hidden in Taskbar Bar mode for single-strip look) -->
+                    <Grid x:Name="HeaderDragBar" Grid.Row="0" Margin="2,0,0,8" Background="Transparent">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+
+                        <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Ellipse Width="8" Height="8" Fill="{DynamicResource AccentBrush}" Margin="0,0,7,0" />
+                            <TextBlock Text="PULSEDESK" FontSize="10.5" FontWeight="SemiBold" Foreground="#94A3B8" />
+                        </StackPanel>
+
+                        <TextBlock x:Name="TxtCompactHeader"
+                                   Grid.Column="1"
+                                   Margin="8,0,6,0"
+                                   FontSize="10.5"
+                                   Foreground="#CBD5E1"
+                                   VerticalAlignment="Center"
+                                   TextTrimming="CharacterEllipsis"
+                                   Visibility="Collapsed" />
+
+                        <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Button x:Name="BtnEditLayout" Style="{StaticResource IconBtnStyle}" ToolTip="Réorganiser / déplacer les widgets" Click="BtnEditLayout_Click" Content="&#x2725;" />
+                            <Button x:Name="BtnFitHeight" Style="{StaticResource IconBtnStyle}" ToolTip="Ajuster la hauteur au contenu" Click="BtnFitHeight_Click" Content="&#x2195;" />
+                            <Button x:Name="BtnTaskbarMode" Style="{StaticResource IconBtnStyle}" ToolTip="Mode Barre des tâches" Click="BtnTaskbarMode_Click" Content="&#x25AC;" />
+                            <Button x:Name="BtnCompact" Style="{StaticResource IconBtnStyle}" ToolTip="Mode Compact / Étendu" Click="BtnCompact_Click" Content="&#x229F;" />
+                            <Button x:Name="BtnLock" Style="{StaticResource IconBtnStyle}" ToolTip="Verrouiller la position et taille" Click="BtnLock_Click" Content="&#x1F513;" />
+                            <Button x:Name="BtnPin" Style="{StaticResource IconBtnStyle}" ToolTip="Toujours au premier plan" Click="BtnPin_Click" Content="&#x1F4CC;" />
+                            <Button x:Name="BtnSettings" Style="{StaticResource IconBtnStyle}" ToolTip="Modules et paramètres" Click="BtnSettings_Click" Content="&#x2699;" />
+                            <Button x:Name="BtnHide" Style="{StaticResource IconBtnStyle}" ToolTip="Réduire dans la barre des tâches" Click="BtnHide_Click" Content="&#x2014;" />
+                        </StackPanel>
+                    </Grid>
+
+                    <!-- CONTENT AREA -->
+                    <Grid Grid.Row="1">
+                        <!-- MODE 2: WINDOWS TASKBAR EMBEDDED OVERLAY (2-line ultra-compact cells directly on taskbar) -->
+                        <StackPanel x:Name="CardTaskbarBar" Visibility="Collapsed" Orientation="Horizontal" VerticalAlignment="Center" Background="Transparent">
+                            <Ellipse x:Name="BarAccentDot" Width="4" Height="4" Fill="{DynamicResource AccentBrush}" Margin="0,0,4,0" VerticalAlignment="Center" />
+
+                            <!-- Weather -->
+                            <StackPanel x:Name="BarSegWeather" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,4,0" Cursor="Hand" MouseLeftButtonUp="BarWeather_Click">
+                                <TextBlock x:Name="TxtBarWeatherGlyph" Text="&#x26C5;" FontSize="12" Foreground="{DynamicResource AccentBrush}" Margin="0,0,2,0" VerticalAlignment="Center" />
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock x:Name="TxtBarWeatherTemp" Text="--°" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource BarPrimaryBrush}" LineHeight="12" />
+                                    <TextBlock x:Name="TxtBarWeatherCity" Text="Paris" FontSize="9" Foreground="{DynamicResource BarSecondaryBrush}" LineHeight="10.5" MaxWidth="52" TextTrimming="CharacterEllipsis" />
+                                </StackPanel>
+                            </StackPanel>
+
+                            <!-- Peripherals -->
+                            <StackPanel x:Name="BarSegPeripherals" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,4,0" Cursor="Hand" MouseLeftButtonUp="BarPeripherals_Click">
+                                <Border x:Name="DivBarPeripherals" Width="1" Height="18" Background="{DynamicResource BarDividerBrush}" Margin="0,0,4,0" />
+                                <ItemsControl x:Name="ListBarPeripherals">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <StackPanel Orientation="Horizontal" />
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <StackPanel Orientation="Horizontal" Margin="0,0,4,0" VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding Icon, Mode=OneWay}" FontSize="10" Foreground="{DynamicResource BarIconBrush}" Margin="0,0,2,0" VerticalAlignment="Center" />
+                                                <TextBlock Text="{Binding PctLabel, Mode=OneWay}" FontSize="10" FontWeight="SemiBold" Foreground="{Binding BarPctBrush, Mode=OneWay}" VerticalAlignment="Center" />
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+
+                            <!-- CPU (2-line stacked) -->
+                            <StackPanel x:Name="BarSegCpu" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,4,0">
+                                <Border x:Name="DivBarCpu" Width="1" Height="18" Background="{DynamicResource BarDividerBrush}" Margin="0,0,4,0" />
+                                <StackPanel VerticalAlignment="Center" MinWidth="24">
+                                    <TextBlock Text="CPU" FontSize="8.5" Foreground="{DynamicResource BarSecondaryBrush}" LineHeight="10.5" />
+                                    <TextBlock x:Name="TxtBarCpu" Text="0%" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource BarPrimaryBrush}" LineHeight="12.5" />
+                                </StackPanel>
+                            </StackPanel>
+
+                            <!-- RAM (2-line stacked) -->
+                            <StackPanel x:Name="BarSegRam" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,4,0">
+                                <Border x:Name="DivBarRam" Width="1" Height="18" Background="{DynamicResource BarDividerBrush}" Margin="0,0,4,0" Visibility="Collapsed" />
+                                <StackPanel VerticalAlignment="Center" MinWidth="24">
+                                    <TextBlock Text="RAM" FontSize="8.5" Foreground="{DynamicResource BarSecondaryBrush}" LineHeight="10.5" />
+                                    <TextBlock x:Name="TxtBarRam" Text="0%" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource BarPrimaryBrush}" LineHeight="12.5" />
+                                </StackPanel>
+                            </StackPanel>
+
+                            <!-- GPU (2-line stacked) -->
+                            <StackPanel x:Name="BarSegGpu" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,4,0">
+                                <Border x:Name="DivBarGpu" Width="1" Height="18" Background="{DynamicResource BarDividerBrush}" Margin="0,0,4,0" />
+                                <StackPanel VerticalAlignment="Center" MinWidth="34">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="GPU " FontSize="8.5" Foreground="{DynamicResource BarSecondaryBrush}" VerticalAlignment="Center" />
+                                        <TextBlock x:Name="TxtBarGpuTemp" Text="" FontSize="9" FontWeight="SemiBold" Foreground="#34D399" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                    <TextBlock x:Name="TxtBarGpu" Text="0%" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource BarPrimaryBrush}" LineHeight="12.5" />
+                                </StackPanel>
+                            </StackPanel>
+
+                            <!-- Network (2-line stacked) -->
+                            <StackPanel x:Name="BarSegNet" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,4,0">
+                                <Border x:Name="DivBarNet" Width="1" Height="18" Background="{DynamicResource BarDividerBrush}" Margin="0,0,4,0" />
+                                <StackPanel VerticalAlignment="Center" MinWidth="48">
+                                    <TextBlock x:Name="TxtBarNetDown" Text="↓ 0 Ko/s" FontSize="9.5" FontWeight="SemiBold" Foreground="{DynamicResource BarNetDownBrush}" LineHeight="11.5" />
+                                    <TextBlock x:Name="TxtBarNetUp" Text="↑ 0 Ko/s" FontSize="9.5" FontWeight="SemiBold" Foreground="{DynamicResource BarNetUpBrush}" LineHeight="11.5" />
+                                </StackPanel>
+                                <TextBlock x:Name="TxtBarPing" Text="" FontSize="9" FontWeight="SemiBold" Foreground="#34D399" Margin="3,0,0,0" VerticalAlignment="Center" />
+                            </StackPanel>
+
+                            <!-- Audio quick mute/wheel -->
+                            <StackPanel x:Name="BarSegAudio" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,3,0"
+                                        Cursor="Hand" ToolTip="Clic: Muet • Molette: Volume"
+                                        MouseLeftButtonUp="BarAudio_Click" MouseWheel="BarAudio_MouseWheel">
+                                <Border x:Name="DivBarAudio" Width="1" Height="18" Background="{DynamicResource BarDividerBrush}" Margin="0,0,4,0" />
+                                <TextBlock x:Name="TxtBarAudioIcon" Text="&#x1F50A;" FontSize="10" Foreground="{DynamicResource BarIconBrush}" Margin="0,0,2,0" VerticalAlignment="Center" />
+                                <TextBlock x:Name="TxtBarAudioPct" Text="50%" FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource BarPrimaryBrush}" VerticalAlignment="Center" />
+                            </StackPanel>
+
+                            <!-- Clock (optional on taskbar) -->
+                            <StackPanel x:Name="BarSegClock" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,3,0">
+                                <Border x:Name="DivBarClock" Width="1" Height="18" Background="{DynamicResource BarDividerBrush}" Margin="0,0,4,0" />
+                                <TextBlock x:Name="TxtBarClock" Text="00:00:00" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource BarPrimaryBrush}" VerticalAlignment="Center" />
+                            </StackPanel>
+
+                            <!-- Compact controls -->
+                            <StackPanel x:Name="BarSegControls" Orientation="Horizontal" VerticalAlignment="Center">
+                                <Border x:Name="DivBarControls" Width="1" Height="18" Background="{DynamicResource BarDividerBrush}" Margin="1,0,2,0" VerticalAlignment="Center" />
+                                <Button x:Name="BtnBarScreen" Style="{StaticResource IconBtnStyle}" Foreground="{DynamicResource BarCtrlBrush}" Width="19" Height="22" FontSize="9" FontWeight="SemiBold" ToolTip="Changer l'écran de la barre des tâches" Click="BtnBarScreen_Click" Content="E1" />
+                                <Button x:Name="BtnBarDockPos" Style="{StaticResource IconBtnStyle}" Foreground="{DynamicResource BarCtrlBrush}" Width="15" Height="22" FontSize="9.5" ToolTip="Position : Gauche / Droite / Scindé (G+D) / Libre" Click="BtnBarDockPos_Click" Content="&#x25B8;" />
+                                <Button Style="{StaticResource IconBtnStyle}" Foreground="{DynamicResource BarCtrlBrush}" Width="15" Height="22" FontSize="10" ToolTip="Revenir en mode Widget" Click="BtnExitBarToWidget_Click" Content="&#x229E;" />
+                                <Button Style="{StaticResource IconBtnStyle}" Foreground="{DynamicResource BarCtrlBrush}" Width="15" Height="22" FontSize="10" ToolTip="Paramètres" Click="BtnSettings_Click" Content="&#x2699;" />
+                                <Button Style="{StaticResource IconBtnStyle}" Foreground="{DynamicResource BarCtrlBrush}" Width="15" Height="22" FontSize="10" ToolTip="Masquer" Click="BtnHide_Click" Content="&#x2014;" />
+                            </StackPanel>
+                        </StackPanel>
+
+                        <!-- MODE 1: COMPACT SUMMARY VIEW -->
+                        <Border x:Name="CardCompact" Style="{StaticResource GlassCardStyle}" Visibility="Collapsed" VerticalAlignment="Top">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel x:Name="CompactLeftCol" Grid.Column="0" VerticalAlignment="Center" Margin="0,0,12,0">
+                                    <TextBlock x:Name="TxtCompactTime" Text="00:00" FontSize="22" FontWeight="SemiBold" Foreground="#F8FAFC" />
+                                    <TextBlock x:Name="TxtCompactWeather" Text="" FontSize="10.5" Foreground="#94A3B8" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                    <TextBlock x:Name="TxtCompactPerf" Text="CPU --%  •  RAM --%  •  GPU --%" FontSize="11" Foreground="#E2E8F0" TextWrapping="Wrap" />
+                                    <TextBlock x:Name="TxtCompactBatt" Text="Périphériques: --" FontSize="10.5" Foreground="#94A3B8" Margin="0,3,0,0" TextTrimming="CharacterEllipsis" />
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+
+                        <!-- MODE 0: SCROLLABLE RESPONSIVE MULTI-COLUMN WIDGET DASHBOARD -->
+                        <ScrollViewer x:Name="MainScroller" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                            <Grid x:Name="DashboardStage"
+                                  MouseMove="DashboardStage_MouseMove"
+                                  MouseLeftButtonUp="DashboardStage_MouseLeftButtonUp">
+                                <Grid x:Name="DashboardColumnsGrid" />
+
+                                <Canvas IsHitTestVisible="False">
+                                    <Border x:Name="DropIndicator"
+                                            Height="3"
+                                            CornerRadius="1.5"
+                                            Background="{DynamicResource AccentBrush}"
+                                            Visibility="Collapsed" />
+                                </Canvas>
+                            </Grid>
+                        </ScrollViewer>
+
+                        <!-- HIDDEN CARD POOL -->
+                        <StackPanel x:Name="ModulePool" Visibility="Collapsed">
+                            <!-- 1. CLOCK & DATE -->
+                            <Border x:Name="CardClock" Tag="clock" Style="{StaticResource GlassCardStyle}">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0">
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Bottom">
+                                            <TextBlock x:Name="TxtClockMain" Text="00:00" FontSize="30" FontWeight="Light" Foreground="#F8FAFC" />
+                                            <TextBlock x:Name="TxtClockSec" Text=":00" FontSize="16" FontWeight="Light" Foreground="{DynamicResource AccentBrush}" Margin="2,0,0,4" VerticalAlignment="Bottom" />
+                                        </StackPanel>
+                                        <TextBlock x:Name="TxtDate" Text="Mercredi 30 Décembre" FontSize="11.5" Foreground="#94A3B8" Margin="1,-2,0,0" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                        <Border x:Name="BadgeUptime" Background="#1EFFFFFF" CornerRadius="6" Padding="7,3">
+                                            <TextBlock x:Name="TxtUptime" Text="Up 0m" FontSize="10" Foreground="#CBD5E1" />
+                                        </Border>
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
+
+                            <!-- 2. FOCUS TIMER -->
+                            <Border x:Name="CardFocusTimer" Tag="focus" Style="{StaticResource GlassCardStyle}">
+                                <Grid>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                    </Grid.RowDefinitions>
+                                    <Grid Grid.Row="0">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <TextBlock Text="MINUTEUR FOCUS" FontSize="10" FontWeight="SemiBold" Foreground="#94A3B8" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                            <TextBlock x:Name="TxtFocusTime" Text="25:00" FontSize="16" FontWeight="SemiBold" Foreground="#F8FAFC" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="1" Orientation="Horizontal">
+                                            <Button x:Name="BtnFocusMinus" Style="{StaticResource IconBtnStyle}" Content="-" ToolTip="-5 min" Click="BtnFocusMinus_Click" />
+                                            <Button x:Name="BtnFocusPlus" Style="{StaticResource IconBtnStyle}" Content="+" ToolTip="+5 min" Click="BtnFocusPlus_Click" />
+                                            <Button x:Name="BtnFocusToggle" Style="{StaticResource IconBtnStyle}" Content="&#x25B6;" ToolTip="Démarrer / Pause" Click="BtnFocusToggle_Click" />
+                                            <Button x:Name="BtnFocusReset" Style="{StaticResource IconBtnStyle}" Content="&#x21BA;" ToolTip="Réinitialiser" Click="BtnFocusReset_Click" />
+                                        </StackPanel>
+                                    </Grid>
+                                    <ProgressBar x:Name="BarFocus" Grid.Row="1" Height="3" Margin="0,6,0,0" Minimum="0" Maximum="100" Value="100"
+                                                 Background="#20FFFFFF" Foreground="{DynamicResource AccentBrush}" BorderThickness="0" />
+                                </Grid>
+                            </Border>
+
+                            <!-- 3. WEATHER -->
+                            <Border x:Name="CardWeather" Tag="weather" Style="{StaticResource GlassCardStyle}">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+
+                                    <TextBlock x:Name="TxtWeatherGlyph" Grid.Column="0" Text="&#x26C5;" FontSize="24"
+                                               Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" Margin="2,0,10,0" />
+
+                                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock x:Name="TxtWeatherTemp" Text="--°" FontSize="18" FontWeight="SemiBold" Foreground="#F8FAFC" />
+                                            <TextBlock x:Name="TxtWeatherCity" Text="Paris" FontSize="12" Foreground="#CBD5E1" VerticalAlignment="Bottom" Margin="8,0,0,2" TextTrimming="CharacterEllipsis" />
+                                        </StackPanel>
+                                        <TextBlock x:Name="TxtWeatherDesc" Text="Chargement météo..." FontSize="10.5" Foreground="#94A3B8" TextTrimming="CharacterEllipsis" />
+                                    </StackPanel>
+
+                                    <StackPanel Grid.Column="2" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                            <TextBlock x:Name="TxtWeatherMinMax" Text="-- / --°" FontSize="10.5" Foreground="#CBD5E1" VerticalAlignment="Center" />
+                                            <Button Style="{StaticResource IconBtnStyle}" Content="&#x21BB;" Width="20" Height="20" FontSize="10.5" Margin="4,0,0,0"
+                                                    ToolTip="Actualiser la météo" Click="BtnRefreshWeather_Click" />
+                                        </StackPanel>
+                                        <TextBlock x:Name="TxtWeatherExtra" Text="Hum --% • -- km/h" FontSize="10" Foreground="#94A3B8" HorizontalAlignment="Right" />
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
+
+                            <!-- 4. PERIPHERAL BATTERIES -->
+                            <Border x:Name="CardPeripherals" Tag="peripherals" Style="{StaticResource GlassCardStyle}">
+                                <StackPanel>
+                                    <Grid Margin="0,0,0,6">
+                                        <TextBlock Text="BATTERIES PÉRIPHÉRIQUES" FontSize="10" FontWeight="SemiBold" Foreground="#94A3B8" VerticalAlignment="Center" />
+                                        <Button Style="{StaticResource IconBtnStyle}" Content="&#x21BB;" Width="20" Height="20" FontSize="10.5"
+                                                HorizontalAlignment="Right" ToolTip="Actualiser les batteries" Click="BtnRefreshPeripherals_Click" />
+                                    </Grid>
+
+                                    <TextBlock x:Name="TxtNoPeripherals" Text="Recherche de périphériques sans fil..." FontSize="11" Foreground="#64748B" Visibility="Collapsed" />
+
+                                    <ItemsControl x:Name="ListPeripherals">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Grid Margin="0,0,0,6">
+                                                    <Grid.RowDefinitions>
+                                                        <RowDefinition Height="Auto" />
+                                                        <RowDefinition Height="Auto" />
+                                                    </Grid.RowDefinitions>
+                                                    <Grid Grid.Row="0">
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="Auto" />
+                                                            <ColumnDefinition Width="*" />
+                                                            <ColumnDefinition Width="Auto" />
+                                                            <ColumnDefinition Width="Auto" />
+                                                        </Grid.ColumnDefinitions>
+                                                        <TextBlock Grid.Column="0" Text="{Binding Icon, Mode=OneWay}" FontSize="12" Foreground="#CBD5E1" Margin="0,0,7,0" VerticalAlignment="Center" />
+                                                        <TextBlock Grid.Column="1" Text="{Binding Name, Mode=OneWay}" FontSize="11.5" Foreground="#E2E8F0" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                                        <TextBlock Grid.Column="2" Text="{Binding Note, Mode=OneWay}" FontSize="10" Foreground="#94A3B8" Margin="5,0,6,0" VerticalAlignment="Center" />
+                                                        <TextBlock Grid.Column="3" Text="{Binding PctLabel, Mode=OneWay}" FontSize="11.5" FontWeight="SemiBold" Foreground="{Binding PctBrush, Mode=OneWay}" VerticalAlignment="Center" />
+                                                    </Grid>
+                                                    <ProgressBar Grid.Row="1" Height="4" Margin="0,3,0,0" Minimum="0" Maximum="100" Value="{Binding Percentage, Mode=OneWay}" Background="#1EFFFFFF" BorderThickness="0" Foreground="{Binding BarBrush, Mode=OneWay}" />
+                                                </Grid>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- 5. CPU -->
+                            <Border x:Name="CardCpu" Tag="cpu" Style="{StaticResource GlassCardStyle}">
+                                <StackPanel>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel>
+                                            <TextBlock x:Name="TxtCpuTitle" Text="PROCESSEUR" FontSize="10" FontWeight="SemiBold" Foreground="#94A3B8" TextTrimming="CharacterEllipsis" />
+                                            <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
+                                                <TextBlock x:Name="TxtCpuPct" Text="0%" FontSize="17" FontWeight="SemiBold" Foreground="#F8FAFC" />
+                                                <TextBlock x:Name="TxtCpuFreq" Text="-- GHz" FontSize="11" Foreground="#94A3B8" VerticalAlignment="Bottom" Margin="8,0,0,2" />
+                                            </StackPanel>
+                                        </StackPanel>
+                                        <ctrl:SparklineControl x:Name="SparkCpu" Grid.Column="1" Width="105" Height="30" VerticalAlignment="Center" MaxScale="100" />
+                                    </Grid>
+                                    <ProgressBar x:Name="BarCpu" Height="4" Margin="0,5,0,0" Minimum="0" Maximum="100" Value="0"
+                                                 Background="#1EFFFFFF" Foreground="{DynamicResource AccentBrush}" BorderThickness="0" />
+                                </StackPanel>
+                            </Border>
+
+                            <!-- 6. RAM -->
+                            <Border x:Name="CardRam" Tag="ram" Style="{StaticResource GlassCardStyle}">
+                                <StackPanel>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel>
+                                            <TextBlock Text="MÉMOIRE VIVE (RAM)" FontSize="10" FontWeight="SemiBold" Foreground="#94A3B8" />
+                                            <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
+                                                <TextBlock x:Name="TxtRamPct" Text="0%" FontSize="17" FontWeight="SemiBold" Foreground="#F8FAFC" />
+                                                <TextBlock x:Name="TxtRamDetail" Text="-- / -- Go" FontSize="11" Foreground="#94A3B8" VerticalAlignment="Bottom" Margin="8,0,0,2" />
+                                            </StackPanel>
+                                        </StackPanel>
+                                        <ctrl:SparklineControl x:Name="SparkRam" Grid.Column="1" Width="105" Height="30" VerticalAlignment="Center" MaxScale="100" />
+                                    </Grid>
+                                    <ProgressBar x:Name="BarRam" Height="4" Margin="0,5,0,0" Minimum="0" Maximum="100" Value="0"
+                                                 Background="#1EFFFFFF" Foreground="{DynamicResource AccentBrush}" BorderThickness="0" />
+                                </StackPanel>
+                            </Border>
+
+                            <!-- 7. GPU -->
+                            <Border x:Name="CardGpu" Tag="gpu" Style="{StaticResource GlassCardStyle}">
+                                <StackPanel>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel>
+                                            <TextBlock x:Name="TxtGpuTitle" Text="CARTE GRAPHIQUE" FontSize="10" FontWeight="SemiBold" Foreground="#94A3B8" TextTrimming="CharacterEllipsis" />
+                                            <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
+                                                <TextBlock x:Name="TxtGpuPct" Text="0%" FontSize="17" FontWeight="SemiBold" Foreground="#F8FAFC" />
+                                                <TextBlock x:Name="TxtGpuTemp" Text="--°C" FontSize="11.5" FontWeight="SemiBold" Foreground="#34D399" VerticalAlignment="Bottom" Margin="8,0,0,2" />
+                                                <TextBlock x:Name="TxtGpuVram" Text="VRAM --" FontSize="10.5" Foreground="#94A3B8" VerticalAlignment="Bottom" Margin="8,0,0,2" />
+                                            </StackPanel>
+                                        </StackPanel>
+                                        <ctrl:SparklineControl x:Name="SparkGpu" Grid.Column="1" Width="92" Height="30" VerticalAlignment="Center" MaxScale="100" />
+                                    </Grid>
+                                    <ProgressBar x:Name="BarGpu" Height="4" Margin="0,5,0,0" Minimum="0" Maximum="100" Value="0"
+                                                 Background="#1EFFFFFF" Foreground="{DynamicResource AccentBrush}" BorderThickness="0" />
+                                    <TextBlock x:Name="TxtGpuMeta" Text="" FontSize="10" Foreground="#94A3B8" Margin="0,4,0,0" TextTrimming="CharacterEllipsis" />
+                                </StackPanel>
+                            </Border>
+
+                            <!-- 8. NETWORK -->
+                            <Border x:Name="CardNetwork" Tag="network" Style="{StaticResource GlassCardStyle}">
+                                <StackPanel>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock x:Name="TxtNetTitle" Text="RÉSEAU" FontSize="10" FontWeight="SemiBold" Foreground="#94A3B8" TextTrimming="CharacterEllipsis" />
+                                        <Border x:Name="BadgePing" Grid.Column="1" Background="#1EFFFFFF" CornerRadius="5" Padding="6,1">
+                                            <TextBlock x:Name="TxtNetPing" Text="Ping -- ms" FontSize="10" Foreground="#CBD5E1" />
+                                        </Border>
+                                    </Grid>
+                                    <Grid Margin="0,4,0,0">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Grid.Column="0">
+                                            <TextBlock Text="↓ Réception" FontSize="9.5" Foreground="#94A3B8" />
+                                            <TextBlock x:Name="TxtNetDown" Text="0 Ko/s" FontSize="12.5" FontWeight="SemiBold" Foreground="#38BDF8" />
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="1">
+                                            <TextBlock Text="↑ Envoi" FontSize="9.5" Foreground="#94A3B8" />
+                                            <TextBlock x:Name="TxtNetUp" Text="0 Ko/s" FontSize="12.5" FontWeight="SemiBold" Foreground="#A78BFA" />
+                                        </StackPanel>
+                                        <ctrl:SparklineControl x:Name="SparkNet" Grid.Column="2" Width="82" Height="26" VerticalAlignment="Center" AutoScale="True" />
+                                    </Grid>
+                                    <TextBlock x:Name="TxtNetSession" Text="" FontSize="9.5" Foreground="#64748B" Margin="0,3,0,0" />
+                                </StackPanel>
+                            </Border>
+
+                            <!-- 9. STORAGE -->
+                            <Border x:Name="CardStorage" Tag="storage" Style="{StaticResource GlassCardStyle}">
+                                <StackPanel>
+                                    <TextBlock Text="STOCKAGE" FontSize="10" FontWeight="SemiBold" Foreground="#94A3B8" Margin="0,0,0,5" />
+                                    <ItemsControl x:Name="ListDrives">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Grid Margin="0,0,0,5">
+                                                    <Grid.RowDefinitions>
+                                                        <RowDefinition Height="Auto" />
+                                                        <RowDefinition Height="Auto" />
+                                                    </Grid.RowDefinitions>
+                                                    <Grid Grid.Row="0">
+                                                        <TextBlock Text="{Binding Label, Mode=OneWay}" FontSize="11" Foreground="#E2E8F0" />
+                                                        <TextBlock Text="{Binding FreeText, Mode=OneWay}" FontSize="10.5" Foreground="#94A3B8" HorizontalAlignment="Right" />
+                                                    </Grid>
+                                                    <ProgressBar Grid.Row="1" Height="3.5" Margin="0,3,0,0" Minimum="0" Maximum="100" Value="{Binding UsedPercent, Mode=OneWay}"
+                                                                 Background="#1EFFFFFF" Foreground="{Binding BarBrush, Mode=OneWay}" BorderThickness="0" />
+                                                </Grid>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- 10. TOP PROCESSES -->
+                            <Border x:Name="CardTopProcesses" Tag="topprocs" Style="{StaticResource GlassCardStyle}">
+                                <StackPanel>
+                                    <TextBlock Text="TOP PROCESSUS" FontSize="10" FontWeight="SemiBold" Foreground="#94A3B8" Margin="0,0,0,4" />
+                                    <ItemsControl x:Name="ListTopProcesses">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Grid Margin="0,1">
+                                                    <TextBlock Text="{Binding Name, Mode=OneWay}" FontSize="11" Foreground="#E2E8F0" TextTrimming="CharacterEllipsis" />
+                                                    <TextBlock Text="{Binding StatsText, Mode=OneWay}" FontSize="10.5" Foreground="#94A3B8" HorizontalAlignment="Right" />
+                                                </Grid>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- 11. AUDIO & MEDIA -->
+                            <Border x:Name="CardAudio" Tag="audio" Style="{StaticResource GlassCardStyle}">
+                                <StackPanel>
+                                    <Grid Margin="0,0,0,4">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock x:Name="TxtAudioDevice" Grid.Column="0" Text="AUDIO" FontSize="10" FontWeight="SemiBold" Foreground="#94A3B8" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                        <StackPanel Grid.Column="1" Orientation="Horizontal">
+                                            <Button Style="{StaticResource IconBtnStyle}" Content="&#x23EE;" Width="22" Height="20" FontSize="10.5" ToolTip="Piste précédente" Click="BtnMediaPrev_Click" />
+                                            <Button Style="{StaticResource IconBtnStyle}" Content="&#x23EF;" Width="22" Height="20" FontSize="10.5" ToolTip="Lecture / Pause" Click="BtnMediaPlayPause_Click" />
+                                            <Button Style="{StaticResource IconBtnStyle}" Content="&#x23ED;" Width="22" Height="20" FontSize="10.5" ToolTip="Piste suivante" Click="BtnMediaNext_Click" />
+                                        </StackPanel>
+                                    </Grid>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <Button x:Name="BtnMute" Grid.Column="0" Style="{StaticResource IconBtnStyle}" Content="&#x1F50A;" Click="BtnMute_Click" ToolTip="Muet / Rétablir" />
+                                        <Slider x:Name="SliderVolume" Grid.Column="1" Minimum="0" Maximum="100" Value="50"
+                                                VerticalAlignment="Center" Margin="6,0" IsMoveToPointEnabled="True"
+                                                ValueChanged="SliderVolume_ValueChanged" />
+                                        <TextBlock x:Name="TxtVolumePct" Grid.Column="2" Text="50%" FontSize="11" Foreground="#E2E8F0" Width="32" TextAlignment="Right" VerticalAlignment="Center" />
+                                    </Grid>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- 12. QUICK ACTIONS -->
+                            <Border x:Name="CardQuickActions" Tag="actions" Style="{StaticResource GlassCardStyle}">
+                                <StackPanel>
+                                    <UniformGrid Columns="3">
+                                        <Button x:Name="BtnCaffeine" Style="{StaticResource PillBtnStyle}" Margin="0,0,4,0" Click="BtnCaffeine_Click" ToolTip="Empêcher la mise en veille du PC">
+                                            <TextBlock x:Name="TxtCaffeine" Text="&#x2615; Veille OK" FontSize="10.5" />
+                                        </Button>
+                                        <Button Style="{StaticResource PillBtnStyle}" Margin="2,0" Click="BtnTaskMgr_Click" Content="&#x1F4CA; Tâches" ToolTip="Ouvrir le Gestionnaire des tâches" />
+                                        <Button Style="{StaticResource PillBtnStyle}" Margin="4,0,0,0" Click="BtnLockPc_Click" Content="&#x1F512; Verrouiller" ToolTip="Verrouiller la session Windows" />
+                                    </UniformGrid>
+                                    <UniformGrid Columns="3" Margin="0,5,0,0">
+                                        <Button x:Name="BtnPowerEco" Style="{StaticResource PillBtnStyle}" Margin="0,0,4,0" Content="Éco" Tag="0" Click="BtnPowerPlan_Click" ToolTip="Mode d'alimentation Économie d'énergie" />
+                                        <Button x:Name="BtnPowerBal" Style="{StaticResource PillBtnStyle}" Margin="2,0" Content="Équilibré" Tag="1" Click="BtnPowerPlan_Click" ToolTip="Mode d'alimentation Normal" />
+                                        <Button x:Name="BtnPowerPerf" Style="{StaticResource PillBtnStyle}" Margin="4,0,0,0" Content="Perf." Tag="2" Click="BtnPowerPlan_Click" ToolTip="Mode d'alimentation Haute performance" />
+                                    </UniformGrid>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+
+                        <!-- SETTINGS DRAWER -->
+                        <Border x:Name="PanelSettings"
+                                Visibility="Collapsed"
+                                Background="#32111827"
+                                BorderBrush="#22FFFFFF"
+                                BorderThickness="1"
+                                CornerRadius="12"
+                                Padding="10"
+                                Margin="0,2,0,0">
+                            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                <StackPanel>
+                                    <Grid Margin="0,0,0,8">
+                                        <TextBlock Text="PERSONNALISATION DU WIDGET" FontSize="11" FontWeight="SemiBold" Foreground="#F8FAFC" VerticalAlignment="Center" />
+                                        <Button Style="{StaticResource PillBtnStyle}" Content="Terminer" HorizontalAlignment="Right" Click="BtnSettings_Click" />
+                                    </Grid>
+
+                                    <TextBlock Text="MODE D'AFFICHAGE (RÉGLAGES INDÉPENDANTS)" FontSize="9.5" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}" Margin="0,2,0,4" />
+                                    <UniformGrid Columns="3" Margin="0,0,0,4">
+                                        <Button x:Name="BtnModeWidget" Style="{StaticResource PillBtnStyle}" Margin="0,0,3,0" Content="Widget" Tag="0" Click="BtnDisplayMode_Click" />
+                                        <Button x:Name="BtnModeCompact" Style="{StaticResource PillBtnStyle}" Margin="2,0" Content="Compact" Tag="1" Click="BtnDisplayMode_Click" />
+                                        <Button x:Name="BtnModeBar" Style="{StaticResource PillBtnStyle}" Margin="3,0,0,0" Content="Sur barre" Tag="2" Click="BtnDisplayMode_Click" />
+                                    </UniformGrid>
+                                    <TextBlock x:Name="TxtSettingsModeBanner" Text="Profil actif : Widget étendu" FontSize="10" Foreground="#94A3B8" Margin="0,0,0,6" />
+
+                                    <Grid Margin="0,0,0,6">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="Taille globale" FontSize="11.5" Foreground="#E2E8F0" VerticalAlignment="Center" Margin="0,0,10,0" />
+                                        <UniformGrid Grid.Column="1" Columns="3">
+                                            <Button x:Name="BtnScaleS" Style="{StaticResource PillBtnStyle}" Margin="0,0,3,0" Content="Petit" Tag="0.88" Click="BtnScalePreset_Click" />
+                                            <Button x:Name="BtnScaleM" Style="{StaticResource PillBtnStyle}" Margin="2,0" Content="Normal" Tag="1.0" Click="BtnScalePreset_Click" />
+                                            <Button x:Name="BtnScaleL" Style="{StaticResource PillBtnStyle}" Margin="3,0,0,0" Content="Grand" Tag="1.15" Click="BtnScalePreset_Click" />
+                                        </UniformGrid>
+                                    </Grid>
+
+                                    <StackPanel x:Name="PanelBarOptions" Visibility="Collapsed" Margin="0,0,0,6">
+                                        <TextBlock Text="OPTIONS SUR LA BARRE DES TÂCHES" FontSize="9.5" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}" Margin="0,2,0,4" />
+                                        <UniformGrid Columns="4" Margin="0,0,0,4">
+                                            <Button x:Name="BtnBarPosTop" Style="{StaticResource PillBtnStyle}" Margin="0,0,2,0" Content="Gauche" Tag="0" Click="BtnBarPos_Click" />
+                                            <Button x:Name="BtnBarPosBot" Style="{StaticResource PillBtnStyle}" Margin="2,0" Content="Droite" Tag="1" Click="BtnBarPos_Click" />
+                                            <Button x:Name="BtnBarPosSplit" Style="{StaticResource PillBtnStyle}" Margin="2,0" Content="G + D" Tag="3" Click="BtnBarPos_Click" ToolTip="Scinder les infos entre la gauche et la droite" />
+                                            <Button x:Name="BtnBarPosFree" Style="{StaticResource PillBtnStyle}" Margin="2,0,0,0" Content="Libre" Tag="2" Click="BtnBarPos_Click" />
+                                        </UniformGrid>
+                                        <CheckBox x:Name="ChkBarTransparent" Style="{StaticResource ToggleSwitchStyle}" Content="Fond transparent (fusionné avec la barre)" Checked="SettingToggle_Changed" Unchecked="SettingToggle_Changed" />
+                                        <TextBlock Text="Écran cible" FontSize="10.5" Foreground="#CBD5E1" Margin="0,4,0,3" />
+                                        <WrapPanel x:Name="PanelBarScreens" Orientation="Horizontal" />
+                                    </StackPanel>
+
+                                    <TextBlock Text="PROFILS RAPIDES" FontSize="9.5" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}" Margin="0,2,0,4" />
+                                    <UniformGrid Columns="3" Margin="0,0,0,8">
+                                        <Button Style="{StaticResource PillBtnStyle}" Margin="0,0,3,0" Content="Complet" Tag="full" Click="BtnPreset_Click" />
+                                        <Button Style="{StaticResource PillBtnStyle}" Margin="2,0" Content="Gaming HUD" Tag="gaming" Click="BtnPreset_Click" />
+                                        <Button Style="{StaticResource PillBtnStyle}" Margin="3,0,0,0" Content="Minimal" Tag="minimal" Click="BtnPreset_Click" />
+                                    </UniformGrid>
+
+                                    <StackPanel x:Name="PanelColumnsSection">
+                                        <TextBlock Text="COLONNES (WIDGET)" FontSize="9.5" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}" Margin="0,0,0,4" />
+                                        <Grid Margin="0,0,0,6">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="Colonnes" FontSize="11.5" Foreground="#E2E8F0" VerticalAlignment="Center" Margin="0,0,10,0" />
+                                            <UniformGrid Grid.Column="1" Columns="4">
+                                                <Button x:Name="BtnColAuto" Style="{StaticResource PillBtnStyle}" Margin="0,0,3,0" Content="Auto" Tag="0" Click="BtnColMode_Click" />
+                                                <Button x:Name="BtnCol1" Style="{StaticResource PillBtnStyle}" Margin="2,0" Content="1" Tag="1" Click="BtnColMode_Click" />
+                                                <Button x:Name="BtnCol2" Style="{StaticResource PillBtnStyle}" Margin="2,0" Content="2" Tag="2" Click="BtnColMode_Click" />
+                                                <Button x:Name="BtnCol3" Style="{StaticResource PillBtnStyle}" Margin="3,0,0,0" Content="3" Tag="3" Click="BtnColMode_Click" />
+                                            </UniformGrid>
+                                        </Grid>
+                                    </StackPanel>
+
+                                    <StackPanel x:Name="PanelOrderSection" Margin="0,0,0,8">
+                                        <Grid Margin="0,0,0,4">
+                                            <TextBlock x:Name="TxtOrderHeader" Text="ORDRE &amp; TAILLE DES WIDGETS" FontSize="9.5" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" />
+                                            <Button Style="{StaticResource PillBtnStyle}" Content="Réinitialiser" HorizontalAlignment="Right" Padding="6,2" FontSize="10" Click="BtnResetOrder_Click" />
+                                        </Grid>
+                                        <StackPanel x:Name="PanelOrderList" />
+                                    </StackPanel>
+
+                                    <TextBlock Text="MODULES VISIBLES" FontSize="9.5" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}" Margin="0,2,0,4" />
+                                    <CheckBox x:Name="ChkClock" Style="{StaticResource ToggleSwitchStyle}" Content="Horloge &amp; Date" Checked="SettingToggle_Changed" Unchecked="SettingToggle_Changed" />
+                                    <CheckBox x:Name="ChkSeconds" Style="{StaticResource ToggleSwitchStyle}" Content="Afficher les secondes" Checked="SettingToggle_Changed" Unchecked="SettingToggle_Changed" />
+                                    <CheckBox x:Name="ChkUptime" Style="{StaticResource ToggleSwitchStyle}" Content="Temps d'activité (Uptime)" Checked="SettingToggle_Changed" Unchecked="SettingToggle_Changed" />
+                                    <CheckBox x:Name="ChkFocusTimer" Style="{StaticResource ToggleSwitchStyle}" Content="Minuteur Focus / Pomodoro" Checked="SettingToggle_Changed" Unchecked="SettingToggle_Changed" />
+                                    <CheckBox x:Name="ChkWeather" Style="{StaticResource ToggleSwitchStyle}" Content="Météo locale" Checked="SettingToggle_Changed" Unchecked="SettingToggle_Changed" />
+                                    <CheckBox x:Name="ChkPeripherals" Style="{StaticResource ToggleSwitchStyle}" Content="Batteries Périphériques (Souris/Clavier/Casque)" Checked="SettingToggle_Changed" Unchecked="SettingToggle_Changed" />
+                                    <CheckBox x:Name="ChkHideDisconnected" Style="{StaticResource ToggleSwitchStyle}" Content="Masquer périphériques éteints" Checked="SettingToggle_Changed" Unchecked="SettingToggle_Changed" />
+                                    <CheckBox x:Name="ChkLowBatAlert" Style="{StaticResource ToggleSwitchStyle}" Content="Alerte batterie faible" Checked="SettingToggle_Changed" Unchecked="SettingToggle_Changed" />
+                                    <CheckBox x:Name="ChkCpu" Style="{StaticResource ToggleSwitchStyle}" Content="Processeur (CPU + Fréquence + Graphe)" Checked="SettingToggle_Changed" Unchecked="SettingToggle_Changed" />
+                                    <CheckBox x:Name="ChkRam" Style="{StaticResource ToggleSwitchStyle}" Content="Mémoire Vive (RAM + Graphe)" Checked="SettingToggle_Changed" Unchecked="SettingToggle_Changed" />
+                                    <CheckBox x:Name="ChkGpu" Style="{StaticResource ToggleSwitchStyle}" Content="Carte Graphique (GPU + Temp + VRAM)" Checked="SettingToggle_Changed" Unchecked="SettingToggle_Changed" />
+                                    <CheckBox x:Name="ChkHighGpuAlert" Style="{StaticResource ToggleSwitchStyle}" Content="Alerte GPU chaud (&gt; 88°C)" Checked="SettingToggle_Changed" Unchecked="SettingToggle_Changed" />
+                                    <CheckBox x:Name="ChkNetwork" Style="{StaticResource ToggleSwitchStyle}" Content="Réseau (Débit ↓/↑ + Graphe)" Checked="SettingToggle_Changed" Unchecked="SettingToggle_Changed" />
+                                    <CheckBox x:Name="ChkNetBits" Style="{StaticResource ToggleSwitchStyle}" Content="Débit réseau en Mbit/s (comme Windows)" Checked="SettingToggle_Changed" Unchecked="SettingToggle_Changed" />
+                                    <CheckBox x:Name="ChkNetSession" Style="{StaticResource ToggleSwitchStyle}" Content="Cumul trafic de la session" Checked="SettingToggle_Changed" Unchecked="SettingToggle_Changed" />
+                                    <CheckBox x:Name="ChkPing" Style="{StaticResource ToggleSwitchStyle}" Content="Latence Ping (1.1.1.1)" Checked="SettingToggle_Changed" Unchecked="SettingToggle_Changed" />
+                                    <CheckBox x:Name="ChkStorage" Style="{StaticResource ToggleSwitchStyle}" Content="Disques / Stockage" Checked="SettingToggle_Changed" Unchecked="SettingToggle_Changed" />
+                                    <CheckBox x:Name="ChkTopProcs" Style="{StaticResource ToggleSwitchStyle}" Content="Top 3 Processus actifs" Checked="SettingToggle_Changed" Unchecked="SettingToggle_Changed" />
+                                    <CheckBox x:Name="ChkAudio" Style="{StaticResource ToggleSwitchStyle}" Content="Contrôle Audio &amp; Média" Checked="SettingToggle_Changed" Unchecked="SettingToggle_Changed" />
+                                    <CheckBox x:Name="ChkQuickActions" Style="{StaticResource ToggleSwitchStyle}" Content="Actions Rapides &amp; Alimentation" Checked="SettingToggle_Changed" Unchecked="SettingToggle_Changed" />
+
+                                    <Separator Background="#20FFFFFF" Margin="0,8" />
+
+                                    <TextBlock Text="PERFORMANCE &amp; CONFORT" FontSize="9.5" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}" Margin="0,0,0,4" />
+                                    <Grid Margin="0,0,0,6">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="Rafraîch." FontSize="11.5" Foreground="#E2E8F0" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                        <UniformGrid Grid.Column="1" Columns="4">
+                                            <Button x:Name="BtnRate500" Style="{StaticResource PillBtnStyle}" Margin="0,0,3,0" Content="0.5s" Tag="500" Click="BtnRefreshRate_Click" />
+                                            <Button x:Name="BtnRate1000" Style="{StaticResource PillBtnStyle}" Margin="2,0" Content="1s" Tag="1000" Click="BtnRefreshRate_Click" />
+                                            <Button x:Name="BtnRate2000" Style="{StaticResource PillBtnStyle}" Margin="2,0" Content="2s" Tag="2000" Click="BtnRefreshRate_Click" />
+                                            <Button x:Name="BtnRate5000" Style="{StaticResource PillBtnStyle}" Margin="3,0,0,0" Content="5s" Tag="5000" Click="BtnRefreshRate_Click" />
+                                        </UniformGrid>
+                                    </Grid>
+                                    <CheckBox x:Name="ChkGlobalHotkey" Style="{StaticResource ToggleSwitchStyle}" Content="Raccourci Alt+P (Afficher / Masquer)" Checked="SettingToggle_Changed" Unchecked="SettingToggle_Changed" />
+                                    <CheckBox x:Name="ChkHideFullscreen" Style="{StaticResource ToggleSwitchStyle}" Content="Masquer auto en jeu / plein écran" Checked="SettingToggle_Changed" Unchecked="SettingToggle_Changed" />
+                                    <CheckBox x:Name="ChkClickThrough" Style="{StaticResource ToggleSwitchStyle}" Content="Mode Fantôme / Clic à travers (Ctrl+Alt+P)" Checked="SettingToggle_Changed" Unchecked="SettingToggle_Changed" />
+
+                                    <Separator Background="#20FFFFFF" Margin="0,8" />
+
+                                    <TextBlock Text="VILLE MÉTÉO (OPEN-METEO)" FontSize="9.5" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}" Margin="0,0,0,4" />
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBox x:Name="TxtCitySearch" Background="#24FFFFFF" Foreground="#F8FAFC" BorderBrush="#30FFFFFF" BorderThickness="1"
+                                                 Padding="6,4" FontSize="11" CaretBrush="#F8FAFC" KeyDown="TxtCitySearch_KeyDown" />
+                                        <Button Grid.Column="1" Style="{StaticResource PillBtnStyle}" Content="Chercher" Margin="6,0,0,0" Click="BtnSearchCity_Click" />
+                                    </Grid>
+                                    <ListBox x:Name="ListCityResults" Visibility="Collapsed" MaxHeight="100" Margin="0,4,0,0"
+                                             Background="#D90F172A" Foreground="#E2E8F0" BorderBrush="#30FFFFFF" FontSize="11"
+                                             SelectionChanged="ListCityResults_SelectionChanged">
+                                        <ListBox.ItemTemplate>
+                                            <DataTemplate>
+                                                <TextBlock Text="{Binding DisplayLabel}" Padding="3,2" />
+                                            </DataTemplate>
+                                        </ListBox.ItemTemplate>
+                                    </ListBox>
+
+                                    <Separator Background="#20FFFFFF" Margin="0,8" />
+
+                                    <TextBlock Text="APPARENCE &amp; COMPORTEMENT" FontSize="9.5" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}" Margin="0,0,0,4" />
+                                    <Grid Margin="0,2,0,6">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="Opacité" FontSize="11.5" Foreground="#E2E8F0" VerticalAlignment="Center" />
+                                        <Slider x:Name="SliderOpacity" Grid.Column="1" Minimum="45" Maximum="100" Value="90" Margin="10,0"
+                                                VerticalAlignment="Center" ValueChanged="SliderOpacity_ValueChanged" />
+                                        <TextBlock x:Name="TxtOpacityPct" Grid.Column="2" Text="90%" FontSize="11" Foreground="#94A3B8" Width="34" TextAlignment="Right" VerticalAlignment="Center" />
+                                    </Grid>
+
+                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                                        <TextBlock Text="Thème" FontSize="11.5" Foreground="#E2E8F0" VerticalAlignment="Center" Margin="0,0,12,0" />
+                                        <Button Width="20" Height="20" Margin="0,0,6,0" Tag="Cyan" Click="BtnTheme_Click" ToolTip="Cyan" Background="#38BDF8" Style="{StaticResource PillBtnStyle}" Padding="0" />
+                                        <Button Width="20" Height="20" Margin="0,0,6,0" Tag="Emerald" Click="BtnTheme_Click" ToolTip="Émeraude" Background="#34D399" Style="{StaticResource PillBtnStyle}" Padding="0" />
+                                        <Button Width="20" Height="20" Margin="0,0,6,0" Tag="Violet" Click="BtnTheme_Click" ToolTip="Violet" Background="#A78BFA" Style="{StaticResource PillBtnStyle}" Padding="0" />
+                                        <Button Width="20" Height="20" Margin="0,0,6,0" Tag="Amber" Click="BtnTheme_Click" ToolTip="Ambre" Background="#FBBF24" Style="{StaticResource PillBtnStyle}" Padding="0" />
+                                        <Button Width="20" Height="20" Margin="0,0,6,0" Tag="Rose" Click="BtnTheme_Click" ToolTip="Corail" Background="#FB7185" Style="{StaticResource PillBtnStyle}" Padding="0" />
+                                    </StackPanel>
+
+                                    <CheckBox x:Name="ChkAlwaysOnTop" Style="{StaticResource ToggleSwitchStyle}" Content="Toujours au premier plan" Checked="SettingToggle_Changed" Unchecked="SettingToggle_Changed" />
+                                    <CheckBox x:Name="ChkLockPos" Style="{StaticResource ToggleSwitchStyle}" Content="Verrouiller la position et taille" Checked="SettingToggle_Changed" Unchecked="SettingToggle_Changed" />
+                                    <CheckBox x:Name="ChkAutoStart" Style="{StaticResource ToggleSwitchStyle}" Content="Lancer au démarrage de Windows" Checked="ChkAutoStart_Changed" Unchecked="ChkAutoStart_Changed" />
+
+                                    <Grid Margin="0,8,0,0">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <Button Grid.Column="0" Style="{StaticResource PillBtnStyle}" Content="Recentrer" Margin="0,0,4,0" Click="BtnResetPosition_Click" />
+                                        <Button Grid.Column="1" Style="{StaticResource PillBtnStyle}" Content="Quitter PulseDesk" Margin="4,0,0,0" Foreground="#FCA5A5" Click="BtnExitApp_Click" />
+                                    </Grid>
+                                </StackPanel>
+                            </ScrollViewer>
+                        </Border>
+                    </Grid>
+                </Grid>
+            </Border>
+        </Border>
+
+        <!-- 8-WAY RESIZE GRIPS -->
+        <Thumb x:Name="ResizeLeft" HorizontalAlignment="Left" VerticalAlignment="Stretch" Width="7" Cursor="SizeWE" Opacity="0" Tag="L" DragDelta="ResizeThumb_DragDelta" DragCompleted="ResizeThumb_DragCompleted" />
+        <Thumb x:Name="ResizeRight" HorizontalAlignment="Right" VerticalAlignment="Stretch" Width="7" Cursor="SizeWE" Opacity="0" Tag="R" DragDelta="ResizeThumb_DragDelta" DragCompleted="ResizeThumb_DragCompleted" />
+        <Thumb x:Name="ResizeTop" HorizontalAlignment="Stretch" VerticalAlignment="Top" Height="7" Cursor="SizeNS" Opacity="0" Tag="T" DragDelta="ResizeThumb_DragDelta" DragCompleted="ResizeThumb_DragCompleted" />
+        <Thumb x:Name="ResizeBottom" HorizontalAlignment="Stretch" VerticalAlignment="Bottom" Height="7" Cursor="SizeNS" Opacity="0" Tag="B" DragDelta="ResizeThumb_DragDelta" DragCompleted="ResizeThumb_DragCompleted" MouseDoubleClick="ResizeBottom_DoubleClick" />
+        <Thumb x:Name="ResizeTopLeft" HorizontalAlignment="Left" VerticalAlignment="Top" Width="12" Height="12" Cursor="SizeNWSE" Opacity="0" Tag="TL" DragDelta="ResizeThumb_DragDelta" DragCompleted="ResizeThumb_DragCompleted" />
+        <Thumb x:Name="ResizeTopRight" HorizontalAlignment="Right" VerticalAlignment="Top" Width="12" Height="12" Cursor="SizeNESW" Opacity="0" Tag="TR" DragDelta="ResizeThumb_DragDelta" DragCompleted="ResizeThumb_DragCompleted" />
+        <Thumb x:Name="ResizeBottomLeft" HorizontalAlignment="Left" VerticalAlignment="Bottom" Width="12" Height="12" Cursor="SizeNESW" Opacity="0" Tag="BL" DragDelta="ResizeThumb_DragDelta" DragCompleted="ResizeThumb_DragCompleted" />
+        <Thumb x:Name="ResizeBottomRight" HorizontalAlignment="Right" VerticalAlignment="Bottom" Width="14" Height="14" Cursor="SizeNWSE" Opacity="0" Tag="BR" DragDelta="ResizeThumb_DragDelta" DragCompleted="ResizeThumb_DragCompleted" />
+
+        <TextBlock x:Name="ResizeCornerCue"
+                   Text="&#x25E2;"
+                   FontSize="9"
+                   Foreground="#4594A3B8"
+                   HorizontalAlignment="Right"
+                   VerticalAlignment="Bottom"
+                   Margin="0,0,7,6"
+                   IsHitTestVisible="False" />
+    </Grid>
+</Window>
