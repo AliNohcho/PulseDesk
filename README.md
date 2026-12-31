@@ -7,12 +7,21 @@ Application de bureau et overlay Windows 11 léger, sécurisé et ultra-rapide (
 ### Mode Widget étendu (multi-colonnes & redimensionnable)
 ![PulseDesk Mode Widget](screenshots/widget-dashboard.png)
 
+### Mode Édition (glisser-déposer, ordre, taille S/M/L et largeur 1 col / Large)
+![PulseDesk Mode Édition](screenshots/widget-edit-layout.png)
+
 ### Mode Compact
 ![PulseDesk Mode Compact](screenshots/mode-compact.png)
 
+### Panneau de personnalisation (profils indépendants par mode, sélecteur d'écran & G/D)
+![PulseDesk Paramètres](screenshots/settings-panel.png)
+
 ### Intégration directe sur la barre des tâches Windows 11
-**Capsule intégrée :**
+**Capsule sombre intégrée :**
 ![PulseDesk Barre des tâches Capsule](screenshots/taskbar-capsule.png)
+
+**Fond transparent adaptatif :**
+![PulseDesk Barre des tâches Transparente](screenshots/taskbar-transparent.png)
 
 **Mode Scindé (`G + D`) avec fond transparent adaptatif sur écran vertical :**
 ![PulseDesk Barre des tâches Scindée](screenshots/taskbar-split.png)
