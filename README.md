@@ -2,6 +2,21 @@
 
 Application de bureau et overlay Windows 11 léger, sécurisé et ultra-rapide (C# / WPF, .NET Framework 4.8 x64, zéro dépendance externe).
 
+## Aperçus
+
+### Mode Widget étendu (multi-colonnes & redimensionnable)
+![PulseDesk Mode Widget](screenshots/widget-dashboard.png)
+
+### Mode Compact
+![PulseDesk Mode Compact](screenshots/mode-compact.png)
+
+### Intégration directe sur la barre des tâches Windows 11
+**Capsule intégrée :**
+![PulseDesk Barre des tâches Capsule](screenshots/taskbar-capsule.png)
+
+**Mode Scindé (`G + D`) avec fond transparent adaptatif sur écran vertical :**
+![PulseDesk Barre des tâches Scindée](screenshots/taskbar-split.png)
+
 ## Fonctionnalités
 
 - **3 modes à profils indépendants** (*Widget étendu*, *Compact* et *Sur barre*) : chaque mode mémorise ses propres modules, opacité, échelle globale, position, dimensions, verrouillage et ordre.
@@ -17,9 +32,9 @@ Application de bureau et overlay Windows 11 léger, sécurisé et ultra-rapide (
   - **Audio Core Audio COM**, **Météo Open-Meteo (HTTPS)**, **Minuteur Focus**, **Actions rapides** (Verrouiller, Anti-veille, Plans d'alimentation).
 - **Modularité complète** : grille responsive multi-colonnes (`Auto`, `1`, `2`, `3`), glisser-déposer (`✥`), taille par carte (`S / M / L`) et largeur (`1 col / Large`), raccourcis globaux `Alt+P` (Afficher/Masquer) et `Ctrl+Alt+P` (Mode Fantôme).
 
-## Compilation
+## Téléchargement & Compilation
 
-Requiert Windows et `.NET Framework 4.8` / MSBuild (`Framework64\v4.0.30319`) :
+Téléchargez directement `PulseDesk.exe` depuis la page [Releases](https://github.com/AliNohcho/PulseDesk/releases), ou compilez depuis les sources (Windows + `.NET Framework 4.8` / MSBuild) :
 
 ```powershell
 .\build.ps1
