@@ -71,20 +71,20 @@
                     <Grid Grid.Row="1">
                         <!-- MODE 2: WINDOWS TASKBAR EMBEDDED OVERLAY (2-line ultra-compact cells directly on taskbar) -->
                         <StackPanel x:Name="CardTaskbarBar" Visibility="Collapsed" Orientation="Horizontal" VerticalAlignment="Center" Background="Transparent">
-                            <Ellipse x:Name="BarAccentDot" Width="4" Height="4" Fill="{DynamicResource AccentBrush}" Margin="0,0,4,0" VerticalAlignment="Center" />
+                            <Ellipse x:Name="BarAccentDot" Width="4" Height="4" Fill="{DynamicResource AccentBrush}" Margin="0,0,3,0" VerticalAlignment="Center" />
 
                             <!-- Weather -->
-                            <StackPanel x:Name="BarSegWeather" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,4,0" Cursor="Hand" MouseLeftButtonUp="BarWeather_Click">
+                            <StackPanel x:Name="BarSegWeather" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,3,0" Cursor="Hand" MouseLeftButtonUp="BarWeather_Click">
                                 <TextBlock x:Name="TxtBarWeatherGlyph" Text="&#x26C5;" FontSize="12" Foreground="{DynamicResource AccentBrush}" Margin="0,0,2,0" VerticalAlignment="Center" />
                                 <StackPanel VerticalAlignment="Center">
                                     <TextBlock x:Name="TxtBarWeatherTemp" Text="--°" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource BarPrimaryBrush}" LineHeight="12" />
-                                    <TextBlock x:Name="TxtBarWeatherCity" Text="Paris" FontSize="9" Foreground="{DynamicResource BarSecondaryBrush}" LineHeight="10.5" MaxWidth="52" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock x:Name="TxtBarWeatherCity" Text="Paris" FontSize="8.5" Foreground="{DynamicResource BarSecondaryBrush}" LineHeight="10" MaxWidth="46" TextTrimming="CharacterEllipsis" />
                                 </StackPanel>
                             </StackPanel>
 
-                            <!-- Peripherals -->
-                            <StackPanel x:Name="BarSegPeripherals" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,4,0" Cursor="Hand" MouseLeftButtonUp="BarPeripherals_Click">
-                                <Border x:Name="DivBarPeripherals" Width="1" Height="18" Background="{DynamicResource BarDividerBrush}" Margin="0,0,4,0" />
+                            <!-- Peripherals (stacked icon on top, % right below to save horizontal space) -->
+                            <StackPanel x:Name="BarSegPeripherals" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,3,0" Cursor="Hand" MouseLeftButtonUp="BarPeripherals_Click">
+                                <Border x:Name="DivBarPeripherals" Width="1" Height="18" Background="{DynamicResource BarDividerBrush}" Margin="0,0,3,0" />
                                 <ItemsControl x:Name="ListBarPeripherals">
                                     <ItemsControl.ItemsPanel>
                                         <ItemsPanelTemplate>
@@ -93,67 +93,72 @@
                                     </ItemsControl.ItemsPanel>
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate>
-                                            <StackPanel Orientation="Horizontal" Margin="0,0,4,0" VerticalAlignment="Center">
-                                                <TextBlock Text="{Binding Icon, Mode=OneWay}" FontSize="10" Foreground="{DynamicResource BarIconBrush}" Margin="0,0,2,0" VerticalAlignment="Center" />
-                                                <TextBlock Text="{Binding PctLabel, Mode=OneWay}" FontSize="10" FontWeight="SemiBold" Foreground="{Binding BarPctBrush, Mode=OneWay}" VerticalAlignment="Center" />
+                                            <StackPanel Margin="0,0,4,0" VerticalAlignment="Center" MinWidth="22">
+                                                <TextBlock Text="{Binding Icon, Mode=OneWay}" FontSize="10" Foreground="{DynamicResource BarIconBrush}" HorizontalAlignment="Center" LineHeight="11" />
+                                                <TextBlock Text="{Binding BarPctLabel, Mode=OneWay}" FontSize="9.5" FontWeight="SemiBold" Foreground="{Binding BarPctBrush, Mode=OneWay}" HorizontalAlignment="Center" LineHeight="11" />
                                             </StackPanel>
                                         </DataTemplate>
                                     </ItemsControl.ItemTemplate>
                                 </ItemsControl>
                             </StackPanel>
 
-                            <!-- CPU (2-line stacked) -->
+                            <!-- CPU (2-line stacked with temp) -->
                             <StackPanel x:Name="BarSegCpu" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,4,0">
-                                <Border x:Name="DivBarCpu" Width="1" Height="18" Background="{DynamicResource BarDividerBrush}" Margin="0,0,4,0" />
+                                <Border x:Name="DivBarCpu" Width="1" Height="18" Background="{DynamicResource BarDividerBrush}" Margin="0,0,3,0" />
                                 <StackPanel VerticalAlignment="Center" MinWidth="24">
-                                    <TextBlock Text="CPU" FontSize="8.5" Foreground="{DynamicResource BarSecondaryBrush}" LineHeight="10.5" />
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="CPU" FontSize="8.5" Foreground="{DynamicResource BarSecondaryBrush}" VerticalAlignment="Center" />
+                                        <TextBlock x:Name="TxtBarCpuTemp" Text="" FontSize="9" FontWeight="SemiBold" Foreground="#34D399" Margin="2,0,0,0" VerticalAlignment="Center" />
+                                    </StackPanel>
                                     <TextBlock x:Name="TxtBarCpu" Text="0%" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource BarPrimaryBrush}" LineHeight="12.5" />
                                 </StackPanel>
                             </StackPanel>
 
                             <!-- RAM (2-line stacked) -->
                             <StackPanel x:Name="BarSegRam" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,4,0">
-                                <Border x:Name="DivBarRam" Width="1" Height="18" Background="{DynamicResource BarDividerBrush}" Margin="0,0,4,0" Visibility="Collapsed" />
-                                <StackPanel VerticalAlignment="Center" MinWidth="24">
+                                <Border x:Name="DivBarRam" Width="1" Height="18" Background="{DynamicResource BarDividerBrush}" Margin="0,0,3,0" Visibility="Collapsed" />
+                                <StackPanel VerticalAlignment="Center" MinWidth="22">
                                     <TextBlock Text="RAM" FontSize="8.5" Foreground="{DynamicResource BarSecondaryBrush}" LineHeight="10.5" />
                                     <TextBlock x:Name="TxtBarRam" Text="0%" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource BarPrimaryBrush}" LineHeight="12.5" />
                                 </StackPanel>
                             </StackPanel>
 
-                            <!-- GPU (2-line stacked) -->
-                            <StackPanel x:Name="BarSegGpu" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,4,0">
-                                <Border x:Name="DivBarGpu" Width="1" Height="18" Background="{DynamicResource BarDividerBrush}" Margin="0,0,4,0" />
-                                <StackPanel VerticalAlignment="Center" MinWidth="34">
+                            <!-- GPU (2-line stacked with temp) -->
+                            <StackPanel x:Name="BarSegGpu" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,3,0">
+                                <Border x:Name="DivBarGpu" Width="1" Height="18" Background="{DynamicResource BarDividerBrush}" Margin="0,0,3,0" />
+                                <StackPanel VerticalAlignment="Center" MinWidth="24">
                                     <StackPanel Orientation="Horizontal">
-                                        <TextBlock Text="GPU " FontSize="8.5" Foreground="{DynamicResource BarSecondaryBrush}" VerticalAlignment="Center" />
-                                        <TextBlock x:Name="TxtBarGpuTemp" Text="" FontSize="9" FontWeight="SemiBold" Foreground="#34D399" VerticalAlignment="Center" />
+                                        <TextBlock Text="GPU" FontSize="8.5" Foreground="{DynamicResource BarSecondaryBrush}" VerticalAlignment="Center" />
+                                        <TextBlock x:Name="TxtBarGpuTemp" Text="" FontSize="9" FontWeight="SemiBold" Foreground="#34D399" Margin="2,0,0,0" VerticalAlignment="Center" />
                                     </StackPanel>
                                     <TextBlock x:Name="TxtBarGpu" Text="0%" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource BarPrimaryBrush}" LineHeight="12.5" />
                                 </StackPanel>
                             </StackPanel>
 
                             <!-- Network (2-line stacked) -->
-                            <StackPanel x:Name="BarSegNet" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,4,0">
-                                <Border x:Name="DivBarNet" Width="1" Height="18" Background="{DynamicResource BarDividerBrush}" Margin="0,0,4,0" />
-                                <StackPanel VerticalAlignment="Center" MinWidth="48">
+                            <StackPanel x:Name="BarSegNet" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,3,0">
+                                <Border x:Name="DivBarNet" Width="1" Height="18" Background="{DynamicResource BarDividerBrush}" Margin="0,0,3,0" />
+                                <StackPanel VerticalAlignment="Center" MinWidth="44">
                                     <TextBlock x:Name="TxtBarNetDown" Text="↓ 0 Ko/s" FontSize="9.5" FontWeight="SemiBold" Foreground="{DynamicResource BarNetDownBrush}" LineHeight="11.5" />
                                     <TextBlock x:Name="TxtBarNetUp" Text="↑ 0 Ko/s" FontSize="9.5" FontWeight="SemiBold" Foreground="{DynamicResource BarNetUpBrush}" LineHeight="11.5" />
                                 </StackPanel>
                                 <TextBlock x:Name="TxtBarPing" Text="" FontSize="9" FontWeight="SemiBold" Foreground="#34D399" Margin="3,0,0,0" VerticalAlignment="Center" />
                             </StackPanel>
 
-                            <!-- Audio quick mute/wheel -->
-                            <StackPanel x:Name="BarSegAudio" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,3,0"
+                            <!-- Audio quick mute/wheel (stacked icon on top, % below) -->
+                            <StackPanel x:Name="BarSegAudio" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,2,0"
                                         Cursor="Hand" ToolTip="Clic: Muet • Molette: Volume"
                                         MouseLeftButtonUp="BarAudio_Click" MouseWheel="BarAudio_MouseWheel">
-                                <Border x:Name="DivBarAudio" Width="1" Height="18" Background="{DynamicResource BarDividerBrush}" Margin="0,0,4,0" />
-                                <TextBlock x:Name="TxtBarAudioIcon" Text="&#x1F50A;" FontSize="10" Foreground="{DynamicResource BarIconBrush}" Margin="0,0,2,0" VerticalAlignment="Center" />
-                                <TextBlock x:Name="TxtBarAudioPct" Text="50%" FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource BarPrimaryBrush}" VerticalAlignment="Center" />
+                                <Border x:Name="DivBarAudio" Width="1" Height="18" Background="{DynamicResource BarDividerBrush}" Margin="0,0,3,0" />
+                                <StackPanel VerticalAlignment="Center" MinWidth="24">
+                                    <TextBlock x:Name="TxtBarAudioIcon" Text="&#x1F50A;" FontSize="9.5" Foreground="{DynamicResource BarIconBrush}" HorizontalAlignment="Center" LineHeight="11" />
+                                    <TextBlock x:Name="TxtBarAudioPct" Text="50%" FontSize="9.5" FontWeight="SemiBold" Foreground="{DynamicResource BarPrimaryBrush}" HorizontalAlignment="Center" LineHeight="11" />
+                                </StackPanel>
                             </StackPanel>
 
                             <!-- Clock (optional on taskbar) -->
-                            <StackPanel x:Name="BarSegClock" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,3,0">
-                                <Border x:Name="DivBarClock" Width="1" Height="18" Background="{DynamicResource BarDividerBrush}" Margin="0,0,4,0" />
+                            <StackPanel x:Name="BarSegClock" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,2,0">
+                                <Border x:Name="DivBarClock" Width="1" Height="18" Background="{DynamicResource BarDividerBrush}" Margin="0,0,3,0" />
                                 <TextBlock x:Name="TxtBarClock" Text="00:00:00" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource BarPrimaryBrush}" VerticalAlignment="Center" />
                             </StackPanel>
 
@@ -337,6 +342,7 @@
                                             <TextBlock x:Name="TxtCpuTitle" Text="PROCESSEUR" FontSize="10" FontWeight="SemiBold" Foreground="#94A3B8" TextTrimming="CharacterEllipsis" />
                                             <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
                                                 <TextBlock x:Name="TxtCpuPct" Text="0%" FontSize="17" FontWeight="SemiBold" Foreground="#F8FAFC" />
+                                                <TextBlock x:Name="TxtCpuTemp" Text="" FontSize="11.5" FontWeight="SemiBold" Foreground="#34D399" VerticalAlignment="Bottom" Margin="8,0,0,2" Visibility="Collapsed" />
                                                 <TextBlock x:Name="TxtCpuFreq" Text="-- GHz" FontSize="11" Foreground="#94A3B8" VerticalAlignment="Bottom" Margin="8,0,0,2" />
                                             </StackPanel>
                                         </StackPanel>

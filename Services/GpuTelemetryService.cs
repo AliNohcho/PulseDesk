@@ -20,7 +20,9 @@ namespace PulseDesk.Services
         private const int ADL_PMLOG_INFO_ACTIVITY_GFX = 19;
         private const int ADL_PMLOG_ASIC_POWER = 23;
         private const int ADL_PMLOG_TEMPERATURE_HOTSPOT = 27;
+        private const int ADL_PMLOG_TEMPERATURE_SOC = 29;
         private const int ADL_PMLOG_GFX_POWER = 30;
+        private const int ADL_PMLOG_TEMPERATURE_CPU = 32;
         private const int ADL_PMLOG_BOARD_POWER = 73;
 
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
@@ -106,12 +108,19 @@ namespace PulseDesk.Services
         private IntPtr _adlContext = IntPtr.Zero;
         private readonly AdlMallocDelegate _adlMalloc;
         private int _adlAdapterIndex = -1;
+        private int _adlApuAdapterIndex = -1;
+        private bool _apuUsesSocTemp;
+        private DateTime _lastCpuTempSampleUtc = DateTime.MinValue;
+        private int? _cachedCpuTempC;
+        private string _cachedCpuTempSource;
         private string _gpuName = "GPU";
         private double _vramTotalGb;
         private ADLPMLogDataOutput _adlOutData;
+        private readonly GpuStats _reusableStats = new GpuStats();
 
         private IntPtr _pdhQuery = IntPtr.Zero;
         private IntPtr[] _pdhVramCounters = new IntPtr[0];
+        private IntPtr[] _pdhThermalCounters = new IntPtr[0];
         private IntPtr _pdhGpuUsageCounter = IntPtr.Zero;
         private bool _disposed;
 
@@ -232,6 +241,41 @@ namespace PulseDesk.Services
 
                 if (_adlAdapterIndex < 0)
                     _adlAdapterIndex = fallbackIdx;
+
+                // Probe unique present adapters once for CPU (sensor 32) or Ryzen SoC (sensor 29) temperature
+                var seenUdids = new System.Collections.Generic.HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                int socCandidate = -1;
+                for (int i = 0; i < count; i++)
+                {
+                    if (infos[i].iPresent == 0) continue;
+                    string udidKey = (infos[i].strUDID ?? "") + "|" + (infos[i].strAdapterName ?? "");
+                    if (!seenUdids.Add(udidKey)) continue;
+
+                    if (ADL2_New_QueryPMLogData_Get(_adlContext, infos[i].iAdapterIndex, ref _adlOutData) != ADL_OK ||
+                        _adlOutData.sensors == null)
+                        continue;
+
+                    if (_adlOutData.sensors[ADL_PMLOG_TEMPERATURE_CPU].supported != 0 &&
+                        _adlOutData.sensors[ADL_PMLOG_TEMPERATURE_CPU].value > 0 &&
+                        _adlOutData.sensors[ADL_PMLOG_TEMPERATURE_CPU].value < 125)
+                    {
+                        _adlApuAdapterIndex = infos[i].iAdapterIndex;
+                        _apuUsesSocTemp = false;
+                        break;
+                    }
+                    if (socCandidate < 0 &&
+                        _adlOutData.sensors[ADL_PMLOG_TEMPERATURE_SOC].supported != 0 &&
+                        _adlOutData.sensors[ADL_PMLOG_TEMPERATURE_SOC].value > 0 &&
+                        _adlOutData.sensors[ADL_PMLOG_TEMPERATURE_SOC].value < 125)
+                    {
+                        socCandidate = infos[i].iAdapterIndex;
+                    }
+                }
+                if (_adlApuAdapterIndex < 0 && socCandidate >= 0)
+                {
+                    _adlApuAdapterIndex = socCandidate;
+                    _apuUsesSocTemp = true;
+                }
             }
             catch
             {
@@ -262,6 +306,22 @@ namespace PulseDesk.Services
 
                 if (_adlAdapterIndex < 0)
                     PdhAddEnglishCounter(_pdhQuery, @"\GPU Engine(*engtype_3D)\Utilization Percentage", IntPtr.Zero, out _pdhGpuUsageCounter);
+
+                if (_adlApuAdapterIndex < 0)
+                {
+                    string[] tPaths = ExpandPdhWildcard(@"\Thermal Zone Information(*)\Temperature");
+                    if (tPaths.Length > 0)
+                    {
+                        var tList = new System.Collections.Generic.List<IntPtr>();
+                        for (int i = 0; i < tPaths.Length; i++)
+                        {
+                            IntPtr tc;
+                            if (PdhAddEnglishCounter(_pdhQuery, tPaths[i], IntPtr.Zero, out tc) == 0 && tc != IntPtr.Zero)
+                                tList.Add(tc);
+                        }
+                        _pdhThermalCounters = tList.ToArray();
+                    }
+                }
 
                 PdhCollectQueryData(_pdhQuery);
             }
@@ -307,94 +367,176 @@ namespace PulseDesk.Services
                 try { PdhCloseQuery(_pdhQuery); } catch { }
                 _pdhQuery = IntPtr.Zero;
                 _pdhVramCounters = new IntPtr[0];
+                _pdhThermalCounters = new IntPtr[0];
                 _pdhGpuUsageCounter = IntPtr.Zero;
             }
         }
 
         public GpuStats Collect()
         {
-            var stats = new GpuStats
-            {
-                IsAvailable = !string.IsNullOrEmpty(_gpuName),
-                Name = _gpuName,
-                VramTotalGb = _vramTotalGb
-            };
+            return Collect(true, true, true);
+        }
+
+        public GpuStats Collect(bool includeGpuMetrics, bool includeVram, bool includeCpuTemp)
+        {
+            var stats = _reusableStats;
+            stats.IsAvailable = !string.IsNullOrEmpty(_gpuName);
+            stats.Name = _gpuName;
+            stats.VramTotalGb = _vramTotalGb;
+            stats.UsagePercent = 0;
+            stats.EdgeTempC = null;
+            stats.HotspotTempC = null;
+            stats.MemoryTempC = null;
+            stats.CoreClockMhz = null;
+            stats.MemoryClockMhz = null;
+            stats.FanRpm = null;
+            stats.FanPercent = null;
+            stats.PowerWatts = null;
+            stats.VramUsedGb = 0;
+
+            bool needPdhVram = includeGpuMetrics && includeVram && _pdhVramCounters.Length > 0;
+            bool needPdhGpu = includeGpuMetrics && _adlAdapterIndex < 0 && _pdhGpuUsageCounter != IntPtr.Zero;
+            bool needPdhTherm = includeCpuTemp && _adlApuAdapterIndex < 0 && _pdhThermalCounters.Length > 0 &&
+                                (DateTime.UtcNow - _lastCpuTempSampleUtc).TotalSeconds >= 2.0;
 
             double pdhFallbackUsage = 0;
-            if (_pdhQuery != IntPtr.Zero)
+            if (_pdhQuery != IntPtr.Zero && (needPdhVram || needPdhGpu || needPdhTherm))
             {
                 try
                 {
                     if (PdhCollectQueryData(_pdhQuery) == 0)
                     {
-                        double maxVramBytes = 0;
-                        for (int i = 0; i < _pdhVramCounters.Length; i++)
+                        if (needPdhVram)
                         {
-                            uint type;
-                            PDH_FMT_COUNTERVALUE val;
-                            if (PdhGetFormattedCounterValue(_pdhVramCounters[i], PDH_FMT_DOUBLE, out type, out val) == 0 && val.CStatus == 0)
+                            double maxVramBytes = 0;
+                            for (int i = 0; i < _pdhVramCounters.Length; i++)
                             {
-                                if (val.DoubleValue > maxVramBytes)
-                                    maxVramBytes = val.DoubleValue;
+                                uint type;
+                                PDH_FMT_COUNTERVALUE val;
+                                if (PdhGetFormattedCounterValue(_pdhVramCounters[i], PDH_FMT_DOUBLE, out type, out val) == 0 && val.CStatus == 0)
+                                {
+                                    if (val.DoubleValue > maxVramBytes)
+                                        maxVramBytes = val.DoubleValue;
+                                }
                             }
+                            stats.VramUsedGb = Math.Max(0.0, maxVramBytes / (1024.0 * 1024.0 * 1024.0));
                         }
-                        stats.VramUsedGb = Math.Max(0.0, maxVramBytes / (1024.0 * 1024.0 * 1024.0));
 
-                        if (_pdhGpuUsageCounter != IntPtr.Zero)
+                        if (needPdhGpu)
                         {
                             uint type;
                             PDH_FMT_COUNTERVALUE val;
                             if (PdhGetFormattedCounterValue(_pdhGpuUsageCounter, PDH_FMT_DOUBLE, out type, out val) == 0 && val.CStatus == 0)
                                 pdhFallbackUsage = Math.Min(100.0, Math.Max(0.0, val.DoubleValue));
                         }
-                    }
-                }
-                catch { }
-            }
 
-            bool gotAdlUsage = false;
-            if (_adlContext != IntPtr.Zero && _adlAdapterIndex >= 0)
-            {
-                try
-                {
-                    if (ADL2_New_QueryPMLogData_Get(_adlContext, _adlAdapterIndex, ref _adlOutData) == ADL_OK &&
-                        _adlOutData.sensors != null)
-                    {
-                        stats.IsAvailable = true;
-                        var s = _adlOutData.sensors;
-                        if (s[ADL_PMLOG_INFO_ACTIVITY_GFX].supported != 0)
+                        if (needPdhTherm)
                         {
-                            stats.UsagePercent = Math.Min(100, Math.Max(0, s[ADL_PMLOG_INFO_ACTIVITY_GFX].value));
-                            gotAdlUsage = true;
+                            int maxTempC = 0;
+                            for (int i = 0; i < _pdhThermalCounters.Length; i++)
+                            {
+                                uint type;
+                                PDH_FMT_COUNTERVALUE val;
+                                if (PdhGetFormattedCounterValue(_pdhThermalCounters[i], PDH_FMT_DOUBLE, out type, out val) == 0 && val.CStatus == 0)
+                                {
+                                    int c = (int)Math.Round(val.DoubleValue - 273.15);
+                                    if (c > maxTempC && c < 125)
+                                        maxTempC = c;
+                                }
+                            }
+                            _lastCpuTempSampleUtc = DateTime.UtcNow;
+                            if (maxTempC > 0)
+                            {
+                                _cachedCpuTempC = maxTempC;
+                                _cachedCpuTempSource = "cpu_temp_tip_acpi";
+                            }
+                            else
+                            {
+                                _cachedCpuTempC = null;
+                                _cachedCpuTempSource = null;
+                            }
                         }
-                        if (s[ADL_PMLOG_TEMPERATURE_EDGE].supported != 0)
-                            stats.EdgeTempC = s[ADL_PMLOG_TEMPERATURE_EDGE].value;
-                        if (s[ADL_PMLOG_TEMPERATURE_HOTSPOT].supported != 0)
-                            stats.HotspotTempC = s[ADL_PMLOG_TEMPERATURE_HOTSPOT].value;
-                        if (s[ADL_PMLOG_TEMPERATURE_MEM].supported != 0)
-                            stats.MemoryTempC = s[ADL_PMLOG_TEMPERATURE_MEM].value;
-                        if (s[ADL_PMLOG_CLK_GFXCLK].supported != 0)
-                            stats.CoreClockMhz = s[ADL_PMLOG_CLK_GFXCLK].value;
-                        if (s[ADL_PMLOG_CLK_MEMCLK].supported != 0)
-                            stats.MemoryClockMhz = s[ADL_PMLOG_CLK_MEMCLK].value;
-                        if (s[ADL_PMLOG_FAN_RPM].supported != 0)
-                            stats.FanRpm = s[ADL_PMLOG_FAN_RPM].value;
-                        if (s[ADL_PMLOG_FAN_PERCENTAGE].supported != 0)
-                            stats.FanPercent = s[ADL_PMLOG_FAN_PERCENTAGE].value;
-                        if (s[ADL_PMLOG_BOARD_POWER].supported != 0 && s[ADL_PMLOG_BOARD_POWER].value > 0)
-                            stats.PowerWatts = s[ADL_PMLOG_BOARD_POWER].value;
-                        else if (s[ADL_PMLOG_ASIC_POWER].supported != 0)
-                            stats.PowerWatts = s[ADL_PMLOG_ASIC_POWER].value;
-                        else if (s[ADL_PMLOG_GFX_POWER].supported != 0)
-                            stats.PowerWatts = s[ADL_PMLOG_GFX_POWER].value;
                     }
                 }
                 catch { }
             }
 
-            if (!gotAdlUsage)
-                stats.UsagePercent = pdhFallbackUsage;
+            if (includeGpuMetrics)
+            {
+                bool gotAdlUsage = false;
+                if (_adlContext != IntPtr.Zero && _adlAdapterIndex >= 0)
+                {
+                    try
+                    {
+                        if (ADL2_New_QueryPMLogData_Get(_adlContext, _adlAdapterIndex, ref _adlOutData) == ADL_OK &&
+                            _adlOutData.sensors != null)
+                        {
+                            stats.IsAvailable = true;
+                            var s = _adlOutData.sensors;
+                            if (s[ADL_PMLOG_INFO_ACTIVITY_GFX].supported != 0)
+                            {
+                                stats.UsagePercent = Math.Min(100, Math.Max(0, s[ADL_PMLOG_INFO_ACTIVITY_GFX].value));
+                                gotAdlUsage = true;
+                            }
+                            if (s[ADL_PMLOG_TEMPERATURE_EDGE].supported != 0)
+                                stats.EdgeTempC = s[ADL_PMLOG_TEMPERATURE_EDGE].value;
+                            if (s[ADL_PMLOG_TEMPERATURE_HOTSPOT].supported != 0)
+                                stats.HotspotTempC = s[ADL_PMLOG_TEMPERATURE_HOTSPOT].value;
+                            if (s[ADL_PMLOG_TEMPERATURE_MEM].supported != 0)
+                                stats.MemoryTempC = s[ADL_PMLOG_TEMPERATURE_MEM].value;
+                            if (s[ADL_PMLOG_CLK_GFXCLK].supported != 0)
+                                stats.CoreClockMhz = s[ADL_PMLOG_CLK_GFXCLK].value;
+                            if (s[ADL_PMLOG_CLK_MEMCLK].supported != 0)
+                                stats.MemoryClockMhz = s[ADL_PMLOG_CLK_MEMCLK].value;
+                            if (s[ADL_PMLOG_FAN_RPM].supported != 0)
+                                stats.FanRpm = s[ADL_PMLOG_FAN_RPM].value;
+                            if (s[ADL_PMLOG_FAN_PERCENTAGE].supported != 0)
+                                stats.FanPercent = s[ADL_PMLOG_FAN_PERCENTAGE].value;
+                            if (s[ADL_PMLOG_BOARD_POWER].supported != 0 && s[ADL_PMLOG_BOARD_POWER].value > 0)
+                                stats.PowerWatts = s[ADL_PMLOG_BOARD_POWER].value;
+                            else if (s[ADL_PMLOG_ASIC_POWER].supported != 0)
+                                stats.PowerWatts = s[ADL_PMLOG_ASIC_POWER].value;
+                            else if (s[ADL_PMLOG_GFX_POWER].supported != 0)
+                                stats.PowerWatts = s[ADL_PMLOG_GFX_POWER].value;
+                        }
+                    }
+                    catch { }
+                }
 
+                if (!gotAdlUsage)
+                    stats.UsagePercent = pdhFallbackUsage;
+            }
+
+            if (includeCpuTemp && _adlContext != IntPtr.Zero && _adlApuAdapterIndex >= 0)
+            {
+                var now = DateTime.UtcNow;
+                if ((now - _lastCpuTempSampleUtc).TotalSeconds >= 2.0)
+                {
+                    _lastCpuTempSampleUtc = now;
+                    try
+                    {
+                        if (ADL2_New_QueryPMLogData_Get(_adlContext, _adlApuAdapterIndex, ref _adlOutData) == ADL_OK &&
+                            _adlOutData.sensors != null)
+                        {
+                            int idx = _apuUsesSocTemp ? ADL_PMLOG_TEMPERATURE_SOC : ADL_PMLOG_TEMPERATURE_CPU;
+                            if (_adlOutData.sensors[idx].supported != 0)
+                            {
+                                int t = _adlOutData.sensors[idx].value;
+                                if (t > 0 && t < 125)
+                                {
+                                    _cachedCpuTempC = t;
+                                    _cachedCpuTempSource = _apuUsesSocTemp ? "cpu_temp_tip_soc" : "cpu_temp_tip_cpu";
+                                }
+                            }
+                        }
+                    }
+                    catch { }
+                }
+            }
+
+            stats.CpuTempC = includeCpuTemp ? _cachedCpuTempC : null;
+            stats.CpuTempIsSoc = _apuUsesSocTemp;
+            stats.CpuTempSource = _cachedCpuTempSource;
             return stats;
         }
 

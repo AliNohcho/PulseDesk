@@ -100,6 +100,9 @@ namespace PulseDesk.Models
         public int? PowerWatts { get; set; }
         public double VramUsedGb { get; set; }
         public double VramTotalGb { get; set; }
+        public int? CpuTempC { get; set; }
+        public bool CpuTempIsSoc { get; set; }
+        public string CpuTempSource { get; set; }
     }
 
     public class NetworkStats

@@ -37,7 +37,7 @@ namespace PulseDesk
 
             RootContentHost = new Border
             {
-                Padding = new Thickness(6, 1, 6, 1),
+                Padding = new Thickness(5, 1, 5, 1),
                 Child = WingHostPanel
             };
 

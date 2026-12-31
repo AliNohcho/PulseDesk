@@ -7,6 +7,11 @@ namespace PulseDesk.Services
     public static class Loc
     {
         private static string _current = "fr";
+        private static readonly CultureInfo CultureFr = new CultureInfo("fr-FR");
+        private static readonly CultureInfo CultureEn = new CultureInfo("en-GB");
+        private static readonly CultureInfo CultureDe = new CultureInfo("de-DE");
+        private static readonly CultureInfo CultureEs = new CultureInfo("es-ES");
+        private static readonly CultureInfo CultureRu = new CultureInfo("ru-RU");
 
         private static readonly Dictionary<string, string[]> Strings = BuildStrings();
 
@@ -32,11 +37,11 @@ namespace PulseDesk.Services
         {
             switch (_current)
             {
-                case "en": return new CultureInfo("en-GB");
-                case "de": return new CultureInfo("de-DE");
-                case "es": return new CultureInfo("es-ES");
-                case "ru": return new CultureInfo("ru-RU");
-                default: return new CultureInfo("fr-FR");
+                case "en": return CultureEn;
+                case "de": return CultureDe;
+                case "es": return CultureEs;
+                case "ru": return CultureRu;
+                default: return CultureFr;
             }
         }
 
@@ -135,6 +140,9 @@ namespace PulseDesk.Services
             d["kind_sysbat"] = new[] { "Batterie PC", "PC Battery", "PC-Akku", "Batería PC", "Батарея ПК" };
 
             d["cpu_default"] = new[] { "PROCESSEUR", "PROCESSOR", "PROZESSOR", "PROCESADOR", "ПРОЦЕССОР" };
+            d["cpu_temp_tip_cpu"] = new[] { "Température CPU (AMD ADL)", "CPU temperature (AMD ADL)", "CPU-Temperatur (AMD ADL)", "Temperatura CPU (AMD ADL)", "Температура CPU (AMD ADL)" };
+            d["cpu_temp_tip_soc"] = new[] { "Température SoC du CPU (AMD ADL)", "CPU SoC temperature (AMD ADL)", "CPU-SoC-Temperatur (AMD ADL)", "Temperatura SoC de CPU (AMD ADL)", "Температура SoC CPU (AMD ADL)" };
+            d["cpu_temp_tip_acpi"] = new[] { "Température zone thermique ACPI", "ACPI thermal zone temperature", "ACPI-Wärmezonentemperatur", "Temperatura zona térmica ACPI", "Температура термальной зоны ACPI" };
             d["threads_lbl"] = new[] { "threads", "threads", "Threads", "hilos", "потоков" };
             d["ram_header"] = new[] { "MÉMOIRE VIVE (RAM)", "MEMORY (RAM)", "ARBEITSSPEICHER (RAM)", "MEMORIA RAM", "ОПЕРАТИВНАЯ ПАМЯТЬ" };
             d["gpu_header"] = new[] { "CARTE GRAPHIQUE", "GRAPHICS CARD", "GRAFIKKARTE", "TARJETA GRÁFICA", "ВИДЕОКАРТА" };

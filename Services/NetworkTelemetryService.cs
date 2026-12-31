@@ -21,15 +21,19 @@ namespace PulseDesk.Services
         private long? _lastPingMs;
         private DateTime _lastPingAt = DateTime.MinValue;
         private bool _pingInFlight;
+        private readonly NetworkStats _reusableStats = new NetworkStats();
 
         public NetworkStats Collect(bool includePing)
         {
-            var stats = new NetworkStats
-            {
-                PingMs = _lastPingMs,
-                SessionRxBytes = _sessionRxBytes,
-                SessionTxBytes = _sessionTxBytes
-            };
+            var stats = _reusableStats;
+            stats.IsConnected = false;
+            stats.AdapterName = "";
+            stats.LocalIp = "";
+            stats.DownloadBytesPerSec = 0;
+            stats.UploadBytesPerSec = 0;
+            stats.PingMs = _lastPingMs;
+            stats.SessionRxBytes = _sessionRxBytes;
+            stats.SessionTxBytes = _sessionTxBytes;
 
             try
             {

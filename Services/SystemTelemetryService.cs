@@ -33,6 +33,7 @@ namespace PulseDesk.Services
         private Dictionary<int, long> _nextProcCpu100ns = new Dictionary<int, long>();
         private DateTime _prevProcSampleTime = DateTime.MinValue;
         private List<TopProcessInfo> _cachedTopProcesses = new List<TopProcessInfo>();
+        private readonly SystemStats _reusableStats = new SystemStats();
         private bool _disposed;
 
         public SystemTelemetryService()
@@ -63,17 +64,21 @@ namespace PulseDesk.Services
 
         public SystemStats Collect(bool includeCpu, bool includeRam, bool includeDrives, bool includeTopProcesses)
         {
-            var stats = new SystemStats
-            {
-                CpuName = _cpuName,
-                CpuLogicalCores = _logicalCores,
-                Uptime = TimeSpan.FromMilliseconds(Win32Native.GetTickCount64())
-            };
+            return Collect(includeCpu, includeCpu, includeRam, includeDrives, includeTopProcesses);
+        }
+
+        public SystemStats Collect(bool includeCpu, bool includeCpuFreq, bool includeRam, bool includeDrives, bool includeTopProcesses)
+        {
+            var stats = _reusableStats;
+            stats.CpuName = _cpuName;
+            stats.CpuLogicalCores = _logicalCores;
+            stats.Uptime = TimeSpan.FromMilliseconds(Win32Native.GetTickCount64());
 
             if (includeCpu)
             {
                 stats.CpuUsagePercent = SampleCpuDelta();
-                SampleCpuFrequency(stats);
+                if (includeCpuFreq)
+                    SampleCpuFrequency(stats);
             }
 
             if (includeRam)
@@ -220,9 +225,12 @@ namespace PulseDesk.Services
                 }
 
                 int needed;
+                int tries = 0;
                 const int STATUS_INFO_LENGTH_MISMATCH = unchecked((int)0xC0000004);
                 while (Win32Native.NtQuerySystemInformation(5, _procBuf, _procBufSize, out needed) == STATUS_INFO_LENGTH_MISMATCH)
                 {
+                    if (++tries >= 6 || needed <= 0 || needed > 64 * 1024 * 1024)
+                        return _cachedTopProcesses;
                     Marshal.FreeHGlobal(_procBuf);
                     _procBufSize = needed + 65536;
                     _procBuf = Marshal.AllocHGlobal(_procBufSize);
@@ -368,6 +376,43 @@ namespace PulseDesk.Services
                     return quns == Win32Native.QUNS_BUSY ||
                            quns == Win32Native.QUNS_RUNNING_D3D_FULL_SCREEN ||
                            quns == Win32Native.QUNS_PRESENTATION_MODE;
+                }
+            }
+            catch { }
+            return false;
+        }
+
+        // Detects both exclusive D3D fullscreen AND borderless windowed fullscreen apps/games on ANY monitor
+        public static bool IsAnyFullscreenWindowActive()
+        {
+            if (IsForegroundFullscreen())
+                return true;
+
+            try
+            {
+                IntPtr fg = Win32Native.GetForegroundWindow();
+                if (fg == IntPtr.Zero || !Win32Native.IsWindowVisible(fg))
+                    return false;
+
+                var sb = new System.Text.StringBuilder(64);
+                Win32Native.GetClassName(fg, sb, sb.Capacity);
+                string cls = sb.ToString();
+                if (cls == "Progman" || cls == "WorkerW" || cls == "Shell_TrayWnd" || cls == "Shell_SecondaryTrayWnd")
+                    return false;
+
+                Win32Native.RECT rc;
+                if (!Win32Native.GetWindowRect(fg, out rc))
+                    return false;
+
+                var scr = System.Windows.Forms.Screen.FromHandle(fg);
+                if (scr != null)
+                {
+                    var b = scr.Bounds;
+                    if (rc.left <= b.Left + 2 && rc.top <= b.Top + 2 &&
+                        rc.right >= b.Right - 2 && rc.bottom >= b.Bottom - 2)
+                    {
+                        return true;
+                    }
                 }
             }
             catch { }

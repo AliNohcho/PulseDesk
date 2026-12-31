@@ -55,6 +55,24 @@ namespace PulseDesk
         private static readonly SolidColorBrush BrushDarkAmber = Freeze(System.Windows.Media.Color.FromRgb(180, 83, 9));
         private static readonly SolidColorBrush BrushDarkRed = Freeze(System.Windows.Media.Color.FromRgb(185, 28, 28));
 
+        private static readonly string[] PctStrings = BuildPctStrings();
+
+        private static string[] BuildPctStrings()
+        {
+            var arr = new string[101];
+            for (int i = 0; i <= 100; i++)
+                arr[i] = i + "%";
+            return arr;
+        }
+
+        private static string PctStr(double pct)
+        {
+            int idx = (int)Math.Round(pct);
+            if (idx < 0) idx = 0;
+            else if (idx > 100) idx = 100;
+            return PctStrings[idx];
+        }
+
         private static SolidColorBrush Freeze(System.Windows.Media.Color c)
         {
             var b = new SolidColorBrush(c);
@@ -91,12 +109,46 @@ namespace PulseDesk
         private IntPtr _fgWinEventHook = IntPtr.Zero;
         private Win32Native.WinEventDelegate _fgHookDelegate;
         private IntPtr _trayHwndCache = IntPtr.Zero;
+        private string _cachedTrayClass = "Shell_TrayWnd";
         private System.Drawing.Rectangle _targetMonitorBounds;
         private bool _hasTargetMonitorBounds;
         private TaskbarWingWindow _rightBarWing;
+        private TaskbarSafeZones _barSafeZones;
+        private bool _barProbeBusy;
+        private DateTime _lastBarProbeUtc = DateTime.MinValue;
         private double _splitRightAnchorX;
         private double _splitMinX;
         private double _splitMaxX;
+        private double _barLeftStartDip;
+        private double _barLeftEndDip;
+        private double _appliedMainBarScale = 1.0;
+        private double _appliedWingBarScale = 1.0;
+        private readonly ScaleTransform _mainBarScaleXf = new ScaleTransform(1.0, 1.0);
+        private readonly ScaleTransform _wingBarScaleXf = new ScaleTransform(1.0, 1.0);
+        private DispatcherTimer _startupTrimTimer;
+
+        // Cached brushes & text values to minimize per-second allocations and WPF dirty-rect invalidations
+        private int _lastBgAlpha = -1;
+        private SolidColorBrush _cachedBgBrush;
+        private int _lastBarBgAlpha = -1;
+        private SolidColorBrush _cachedBarBgBrush;
+        private int _lastDateDay = -1;
+        private string _lastClockHm;
+        private string _lastClockSec;
+        private int _lastUptimeMin = -1;
+        private int _lastCpuPctInt = -1;
+        private int _lastCpuTempInt = -999;
+        private string _lastCpuTempSrc;
+        private int _lastRamPctInt = -1;
+        private int _lastGpuPctInt = -1;
+        private int _lastGpuTempInt = -999;
+        private int _lastGpuHotspotInt = -999;
+        private string _lastNetDown;
+        private string _lastNetUp;
+        private long _lastNetPingVal = long.MinValue;
+        private readonly List<string> _gpuMetaParts = new List<string>(3);
+        private readonly List<string> _compactParts = new List<string>(4);
+        private readonly List<string> _periphCompactParts = new List<string>(4);
 
         private bool _isExiting;
         private bool _isApplyingConfig;
@@ -107,6 +159,7 @@ namespace PulseDesk
         private bool _userHidden;
         private bool _autoHiddenFullscreen;
         private bool _gpuAlertedHigh;
+        private bool _pendingFocusDoneBalloon;
         private int _lowestPeriphPct = -1;
         private int _perfTickCount;
         private int _clockTickCount;
@@ -145,6 +198,16 @@ namespace PulseDesk
             InitializeComponent();
 
             _config = WidgetConfig.Load();
+            if (_config.DisplayMode == (int)DisplayModeKind.TaskbarBar)
+            {
+                ShowActivated = false;
+                if (_config.BarPosition != 2)
+                    Topmost = true;
+            }
+            else if (_config.AlwaysOnTop)
+            {
+                Topmost = true;
+            }
             _sysService = new SystemTelemetryService();
             _gpuService = new GpuTelemetryService();
             _netService = new NetworkTelemetryService();
@@ -167,11 +230,18 @@ namespace PulseDesk
             _perfTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(_config.RefreshIntervalMs) };
             _perfTimer.Tick += PerfTimer_Tick;
 
-            _peripheralTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(12) };
+            _peripheralTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(20) };
             _peripheralTimer.Tick += delegate { RefreshPeripheralsAsync(); };
 
             _weatherTimer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(15) };
             _weatherTimer.Tick += delegate { RefreshWeatherAsync(); };
+
+            _startupTrimTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2.5) };
+            _startupTrimTimer.Tick += delegate
+            {
+                _startupTrimTimer.Stop();
+                TrimWorkingSet();
+            };
         }
 
         private void RegisterModuleCards()
@@ -289,6 +359,7 @@ namespace PulseDesk
             Application.Current.SessionEnding += delegate { CleanupOnExit(); };
 
             TrimWorkingSet();
+            _startupTrimTimer.Start();
         }
 
         private static void TrimWorkingSet()
@@ -501,8 +572,13 @@ namespace PulseDesk
                         IsVisible)
                     {
                         EnsureAllTaskbarWindowsAbove(true);
+                        ScheduleBarSafeZoneProbe(false);
                     }
                 }));
+            }
+            else if (_config.BarPosition != 2 && (DateTime.UtcNow - _lastBarProbeUtc).TotalSeconds >= 0.9)
+            {
+                ScheduleBarSafeZoneProbe(false);
             }
         }
 
@@ -576,12 +652,15 @@ namespace PulseDesk
                 IntPtr hwnd = helper.Handle;
                 if (hwnd == IntPtr.Zero) return;
 
-                if (!force)
+                int curEx = Win32Native.GetWindowLong(hwnd, Win32Native.GWL_EXSTYLE);
+                bool hasTopmost = (curEx & Win32Native.WS_EX_TOPMOST) != 0;
+                if (!force && hasTopmost && (_trayHwndCache == IntPtr.Zero || !IsWindowInFrontOf(_trayHwndCache, hwnd)))
+                    return;
+
+                if (!hasTopmost)
                 {
-                    int ex = Win32Native.GetWindowLong(hwnd, Win32Native.GWL_EXSTYLE);
-                    bool hasTopmost = (ex & Win32Native.WS_EX_TOPMOST) != 0;
-                    if (hasTopmost && (_trayHwndCache == IntPtr.Zero || !IsWindowInFrontOf(_trayHwndCache, hwnd)))
-                        return;
+                    win.Topmost = false;
+                    win.Topmost = true;
                 }
 
                 Win32Native.SetWindowPos(
@@ -676,6 +755,7 @@ namespace PulseDesk
             trayHwnd = bestHwnd;
             trayClass = bestClass;
             _trayHwndCache = trayHwnd;
+            _cachedTrayClass = trayClass;
             _targetMonitorBounds = targetBounds;
             _hasTargetMonitorBounds = true;
         }
@@ -799,19 +879,204 @@ namespace PulseDesk
             else
             {
                 byte barAlpha = (byte)Math.Max(140, Math.Min(248, (int)Math.Round(_config.Opacity * 245.0)));
-                _rightBarWing.RootShell.Background = Freeze(System.Windows.Media.Color.FromArgb(barAlpha, 18, 22, 31));
+                _rightBarWing.RootShell.Background = GetCachedBarBgBrush(barAlpha);
                 _rightBarWing.RootShell.BorderThickness = new Thickness(1);
                 _rightBarWing.ShadowRing.Margin = new Thickness(0);
                 _rightBarWing.ShadowRing.BorderThickness = new Thickness(0);
                 _rightBarWing.ShadowRing.CornerRadius = new CornerRadius(8);
                 _rightBarWing.RootShell.CornerRadius = new CornerRadius(8);
-                _rightBarWing.RootContentHost.Padding = new Thickness(6, 1, 6, 1);
+                _rightBarWing.RootContentHost.Padding = new Thickness(5, 1, 5, 1);
             }
-            double barScale = Math.Max(0.82, Math.Min(1.22, _config.TextScale));
-            _rightBarWing.WingHostPanel.LayoutTransform = (Math.Abs(barScale - 1.0) > 0.01)
-                ? new ScaleTransform(barScale, barScale)
-                : Transform.Identity;
             _rightBarWing.ApplyWin32Flags(_config.ClickThroughMode);
+        }
+
+        private SolidColorBrush GetCachedBgBrush(byte alpha)
+        {
+            if (_cachedBgBrush == null || _lastBgAlpha != alpha)
+            {
+                _lastBgAlpha = alpha;
+                _cachedBgBrush = Freeze(System.Windows.Media.Color.FromArgb(alpha, 13, 18, 27));
+            }
+            return _cachedBgBrush;
+        }
+
+        private SolidColorBrush GetCachedBarBgBrush(byte alpha)
+        {
+            if (_cachedBarBgBrush == null || _lastBarBgAlpha != alpha)
+            {
+                _lastBarBgAlpha = alpha;
+                _cachedBarBgBrush = Freeze(System.Windows.Media.Color.FromArgb(alpha, 18, 22, 31));
+            }
+            return _cachedBarBgBrush;
+        }
+
+        private void ResetTextCaches()
+        {
+            _lastDateDay = -1;
+            _lastClockHm = null;
+            _lastClockSec = null;
+            _lastUptimeMin = -1;
+            _lastCpuPctInt = -1;
+            _lastCpuTempInt = -999;
+            _lastCpuTempSrc = null;
+            _lastRamPctInt = -1;
+            _lastGpuPctInt = -1;
+            _lastGpuTempInt = -999;
+            _lastGpuHotspotInt = -999;
+            _lastNetDown = null;
+            _lastNetUp = null;
+            _lastNetPingVal = long.MinValue;
+        }
+
+        private static bool IsDescendantOf(DependencyObject ancestor, DependencyObject node)
+        {
+            while (node != null)
+            {
+                if (ReferenceEquals(node, ancestor)) return true;
+                node = VisualTreeHelper.GetParent(node);
+            }
+            return false;
+        }
+
+        private void SetPanelScale(StackPanel panel, bool isRightWing, double scale)
+        {
+            double clamped = Math.Max(0.54, Math.Min(1.22, scale));
+            double prev = isRightWing ? _appliedWingBarScale : _appliedMainBarScale;
+            if (Math.Abs(clamped - prev) <= 0.008 && panel.LayoutTransform != Transform.Identity && Math.Abs(clamped - 1.0) > 0.008)
+                return;
+
+            if (isRightWing) _appliedWingBarScale = clamped;
+            else _appliedMainBarScale = clamped;
+
+            if (Math.Abs(clamped - 1.0) <= 0.008)
+            {
+                panel.LayoutTransform = Transform.Identity;
+            }
+            else
+            {
+                var xf = isRightWing ? _wingBarScaleXf : _mainBarScaleXf;
+                xf.ScaleX = clamped;
+                xf.ScaleY = clamped;
+                if (!ReferenceEquals(panel.LayoutTransform, xf))
+                    panel.LayoutTransform = xf;
+            }
+        }
+
+        private double FitBarPanelToWidth(StackPanel panel, bool isRightWing, double chromePad, double userScale, double barH, double availW)
+        {
+            bool ownsCity = IsDescendantOf(panel, TxtBarWeatherCity);
+            bool ownsPing = IsDescendantOf(panel, TxtBarPing);
+            bool ownsDot = IsDescendantOf(panel, BarAccentDot);
+
+            bool showCityBase = _config.ShowWeather && !string.IsNullOrEmpty(TxtBarWeatherCity.Text);
+            bool showPingBase = _config.ShowPing && !string.IsNullOrEmpty(TxtBarPing.Text);
+            bool showDotBase = ownsDot && HasAnyVisibleSegment(panel);
+
+            if (ownsCity) TxtBarWeatherCity.Visibility = showCityBase ? Visibility.Visible : Visibility.Collapsed;
+            if (ownsPing) TxtBarPing.Visibility = showPingBase ? Visibility.Visible : Visibility.Collapsed;
+            if (ownsDot) BarAccentDot.Visibility = showDotBase ? Visibility.Visible : Visibility.Collapsed;
+
+            // Temporarily measure natural width at identity scale (batched within a single UI tick => zero flicker)
+            double contentBudget = Math.Max(30.0, availW - chromePad);
+            panel.Measure(new System.Windows.Size(double.PositiveInfinity, barH));
+            double curScale = isRightWing ? _appliedWingBarScale : _appliedMainBarScale;
+            if (ReferenceEquals(panel.LayoutTransform, Transform.Identity) || curScale <= 0.01)
+                curScale = 1.0;
+
+            double natW = panel.DesiredSize.Width / curScale;
+            if (natW <= 0.1) natW = 40.0;
+
+            double fitScale = Math.Min(userScale, contentBudget / natW);
+
+            // Progressive graceful decluttering before shrinking text below 88%
+            if (fitScale < 0.88 && ownsCity && showCityBase)
+            {
+                TxtBarWeatherCity.Visibility = Visibility.Collapsed;
+                panel.Measure(new System.Windows.Size(double.PositiveInfinity, barH));
+                natW = panel.DesiredSize.Width / curScale;
+                fitScale = Math.Min(userScale, contentBudget / Math.Max(1.0, natW));
+            }
+
+            if (fitScale < 0.82 && ownsPing && showPingBase)
+            {
+                TxtBarPing.Visibility = Visibility.Collapsed;
+                panel.Measure(new System.Windows.Size(double.PositiveInfinity, barH));
+                natW = panel.DesiredSize.Width / curScale;
+                fitScale = Math.Min(userScale, contentBudget / Math.Max(1.0, natW));
+            }
+
+            if (fitScale < 0.80 && ownsDot && showDotBase)
+            {
+                BarAccentDot.Visibility = Visibility.Collapsed;
+                panel.Measure(new System.Windows.Size(double.PositiveInfinity, barH));
+                natW = panel.DesiredSize.Width / curScale;
+                fitScale = Math.Min(userScale, contentBudget / Math.Max(1.0, natW));
+            }
+
+            double finalScale = Math.Max(0.54, Math.Min(userScale, fitScale));
+            SetPanelScale(panel, isRightWing, finalScale);
+            return Math.Min(availW, Math.Max(36.0, natW * finalScale + chromePad));
+        }
+
+        private bool HasAnyVisibleSegment(StackPanel panel)
+        {
+            for (int i = 0; i < panel.Children.Count; i++)
+            {
+                var el = panel.Children[i];
+                if (!ReferenceEquals(el, BarAccentDot) && el.Visibility == Visibility.Visible)
+                    return true;
+            }
+            return false;
+        }
+
+        private void ScheduleBarSafeZoneProbe(bool forceApply)
+        {
+            if (_barProbeBusy || _isExiting) return;
+            if (_config.DisplayMode != (int)DisplayModeKind.TaskbarBar ||
+                PanelSettings.Visibility == Visibility.Visible ||
+                _config.BarPosition == 2)
+                return;
+
+            IntPtr trayHwnd = _trayHwndCache;
+            string trayClass = _cachedTrayClass ?? "Shell_TrayWnd";
+            if (trayHwnd == IntPtr.Zero) return;
+
+            _barProbeBusy = true;
+            _lastBarProbeUtc = DateTime.UtcNow;
+
+            Task.Run(delegate { return TaskbarLayoutProbe.Probe(trayHwnd, trayClass); })
+                .ContinueWith(delegate (Task<TaskbarSafeZones> t)
+                {
+                    Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(delegate
+                    {
+                        _barProbeBusy = false;
+                        if (_isExiting || t.IsFaulted || !t.Result.IsValid) return;
+                        if (_config.DisplayMode != (int)DisplayModeKind.TaskbarBar ||
+                            PanelSettings.Visibility == Visibility.Visible ||
+                            _config.BarPosition == 2)
+                            return;
+
+                        TaskbarSafeZones z = t.Result;
+                        if (z.TrayHwnd != _trayHwndCache) return;
+
+                        bool changed = z.DiffersFrom(_barSafeZones);
+                        _barSafeZones = z;
+                        if (changed || forceApply)
+                            ApplyTaskbarBoundsAndFit(z);
+                        else
+                        {
+                            // Guard against silent clipping if text widened since last probe
+                            double fromDevX = 1.0;
+                            var psrc = PresentationSource.FromVisual(this);
+                            if (psrc != null && psrc.CompositionTarget != null)
+                                fromDevX = psrc.CompositionTarget.TransformFromDevice.M11;
+                            double availMain = (_config.BarPosition == 1 ? (z.RightEndPx - z.RightStartPx) : (z.LeftEndPx - z.LeftStartPx)) * fromDevX;
+                            double availWing = (z.RightEndPx - z.RightStartPx) * fromDevX;
+                            if (ActualWidth > availMain + 1.0 || (_rightBarWing != null && _rightBarWing.IsVisible && _rightBarWing.ActualWidth > availWing + 1.0))
+                                ApplyTaskbarBoundsAndFit(z);
+                        }
+                    }));
+                });
         }
 
         private void SyncSplitBarSegments(bool isSplit)
@@ -873,10 +1138,135 @@ namespace PulseDesk
 
             if (Math.Abs(e.PreviousSize.Width - e.NewSize.Width) > 1.5)
             {
-                double newW = Math.Max(60.0, e.NewSize.Width);
-                double maxL = Math.Max(_splitMinX, _splitMaxX - newW);
-                _rightBarWing.Left = Math.Max(_splitMinX, Math.Min(maxL, _splitRightAnchorX - newW));
+                double availR = Math.Max(40.0, _splitMaxX - _splitMinX);
+                if (e.NewSize.Width > availR + 0.5 && _barSafeZones.IsValid)
+                {
+                    ApplyTaskbarBoundsAndFit(_barSafeZones);
+                }
+                else
+                {
+                    double newW = Math.Max(36.0, Math.Min(availR, e.NewSize.Width));
+                    double maxL = Math.Max(_splitMinX, _splitMaxX - newW);
+                    _rightBarWing.Left = Math.Max(_splitMinX, Math.Min(maxL, _splitRightAnchorX - newW));
+                }
             }
+        }
+
+        private void ApplyTaskbarBoundsAndFit(TaskbarSafeZones z)
+        {
+            if (_config.DisplayMode != (int)DisplayModeKind.TaskbarBar ||
+                PanelSettings.Visibility == Visibility.Visible)
+                return;
+
+            double fromDevX = 1.0, fromDevY = 1.0;
+            var src = PresentationSource.FromVisual(this);
+            if (src != null && src.CompositionTarget != null)
+            {
+                fromDevX = src.CompositionTarget.TransformFromDevice.M11;
+                fromDevY = src.CompositionTarget.TransformFromDevice.M22;
+            }
+
+            double trayLeft = z.TrayLeft * fromDevX;
+            double trayTop = z.TrayTop * fromDevY;
+            double trayRight = z.TrayRight * fromDevX;
+            double trayBottom = z.TrayBottom * fromDevY;
+
+            double leftStart = z.LeftStartPx * fromDevX;
+            double leftEnd = z.LeftEndPx * fromDevX;
+            double rightStart = z.RightStartPx * fromDevX;
+            double rightEnd = z.RightEndPx * fromDevX;
+
+            double trayH = Math.Max(36.0, trayBottom - trayTop);
+            double userScale = Math.Max(0.82, Math.Min(1.22, _config.TextScale));
+            double barH = (userScale > 1.06) ? Math.Max(36.0, trayH - 2.0) : Math.Max(34.0, trayH - 6.0);
+            double verticalCenteredTop = trayTop + Math.Max(1.0, (trayH - barH) * 0.5);
+            double mainChromePad = _config.BarTransparentBg ? 8.0 : 16.0;
+            double wingChromePad = _config.BarTransparentBg ? 8.0 : 12.0;
+
+            _isApplyingConfig = true;
+            try
+            {
+                bool isSplit = _config.BarPosition == 3;
+                MinWidth = 36;
+                SizeToContent = SizeToContent.Width;
+                Height = barH;
+
+                if (_config.BarPosition == 0) // Left docked safely before Start / first icon
+                {
+                    double availL = Math.Max(48.0, leftEnd - leftStart);
+                    MaxWidth = availL;
+                    FitBarPanelToWidth(CardTaskbarBar, false, mainChromePad, userScale, barH, availL);
+                    Left = leftStart;
+                    Top = verticalCenteredTop;
+                    _barLeftStartDip = leftStart;
+                    _barLeftEndDip = leftEnd;
+                }
+                else if (_config.BarPosition == 1) // Right docked safely between last icon and clock/bell
+                {
+                    double availR = Math.Max(48.0, rightEnd - rightStart);
+                    MaxWidth = availR;
+                    double finalW = FitBarPanelToWidth(CardTaskbarBar, false, mainChromePad, userScale, barH, availR);
+                    _splitMinX = rightStart;
+                    _splitMaxX = rightEnd;
+                    _splitRightAnchorX = rightEnd;
+                    Left = Math.Max(rightStart, rightEnd - finalW);
+                    Top = verticalCenteredTop;
+                }
+                else if (isSplit) // Split mode: Left Wing strictly left of Start, Right Wing strictly left of clock/bell
+                {
+                    double availL = Math.Max(40.0, leftEnd - leftStart);
+                    MaxWidth = availL;
+                    FitBarPanelToWidth(CardTaskbarBar, false, mainChromePad, userScale, barH, availL);
+                    Left = leftStart;
+                    Top = verticalCenteredTop;
+                    _barLeftStartDip = leftStart;
+                    _barLeftEndDip = leftEnd;
+
+                    if (_rightBarWing != null)
+                    {
+                        if (IsVisible && !_rightBarWing.IsVisible)
+                            _rightBarWing.Show();
+                        ApplyRightWingVisualStyle();
+
+                        double availR = Math.Max(48.0, rightEnd - rightStart);
+                        _rightBarWing.MinWidth = 36;
+                        _rightBarWing.MaxWidth = availR;
+                        _rightBarWing.SizeToContent = SizeToContent.Width;
+                        _rightBarWing.Height = barH;
+
+                        double rw = FitBarPanelToWidth(_rightBarWing.WingHostPanel, true, wingChromePad, userScale, barH, availR);
+
+                        _splitRightAnchorX = rightEnd;
+                        _splitMinX = rightStart;
+                        _splitMaxX = rightEnd;
+                        _rightBarWing.Left = Math.Max(rightStart, rightEnd - rw);
+                        _rightBarWing.Top = verticalCenteredTop;
+                    }
+                }
+                else // Free floating placement
+                {
+                    MaxWidth = double.PositiveInfinity;
+                    double maxW = Math.Max(80.0, trayRight - trayLeft - 12.0);
+                    double measuredW = FitBarPanelToWidth(CardTaskbarBar, false, mainChromePad, userScale, barH, maxW);
+                    if (_config.HasSavedPosition)
+                    {
+                        Left = Math.Max(SystemParameters.VirtualScreenLeft, Math.Min(SystemParameters.VirtualScreenLeft + SystemParameters.VirtualScreenWidth - measuredW, _config.WindowLeft));
+                        Top = Math.Max(SystemParameters.VirtualScreenTop, Math.Min(SystemParameters.VirtualScreenTop + SystemParameters.VirtualScreenHeight - barH, _config.WindowTop));
+                    }
+                    else
+                    {
+                        Left = Math.Max(rightStart, rightEnd - measuredW);
+                        Top = verticalCenteredTop;
+                    }
+                }
+            }
+            finally
+            {
+                _isApplyingConfig = false;
+            }
+
+            if (IsVisible)
+                EnsureAllTaskbarWindowsAbove(true);
         }
 
         private void PositionTaskbarBar()
@@ -905,6 +1295,7 @@ namespace PulseDesk
 
                     SizeToContent = SizeToContent.Manual;
                     MinWidth = 280;
+                    MaxWidth = double.PositiveInfinity;
                     Width = Math.Max(360, _config.WindowWidth);
                     Height = Math.Min(Math.Max(320, (waBottom - waTop) - 40), 620);
                     if (Top + Height > waBottom) Top = Math.Max(waTop + 10, waBottom - Height - 10);
@@ -921,16 +1312,7 @@ namespace PulseDesk
 
             bool isSplit = _config.BarPosition == 3;
             SyncSplitBarSegments(isSplit);
-
             EnsureWinEventHook();
-
-            double fromDevX = 1.0, fromDevY = 1.0;
-            var src = PresentationSource.FromVisual(this);
-            if (src != null && src.CompositionTarget != null)
-            {
-                fromDevX = src.CompositionTarget.TransformFromDevice.M11;
-                fromDevY = src.CompositionTarget.TransformFromDevice.M22;
-            }
 
             Forms.Screen targetScreen;
             int activeIdx;
@@ -941,121 +1323,64 @@ namespace PulseDesk
 
             UpdateBarScreenButton(allScreens, targetScreen, activeIdx);
 
-            Win32Native.RECT trayRc = new Win32Native.RECT();
-            bool hasTray = trayHwnd != IntPtr.Zero &&
-                           Win32Native.IsWindowVisible(trayHwnd) &&
-                           Win32Native.GetWindowRect(trayHwnd, out trayRc) &&
-                           (trayRc.right > trayRc.left) && (trayRc.bottom > trayRc.top);
-
-            double trayLeft, trayTop, trayRight, trayBottom;
-            double notifyLeft;
-
-            if (hasTray)
+            // Use cached UIA safe zones immediately if valid for this tray, else fast Win32 initial bounds + async UIA probe
+            TaskbarSafeZones z = _barSafeZones;
+            if (!z.IsValid || z.TrayHwnd != trayHwnd)
             {
-                trayLeft = trayRc.left * fromDevX;
-                trayTop = trayRc.top * fromDevY;
-                trayRight = trayRc.right * fromDevX;
-                trayBottom = trayRc.bottom * fromDevY;
+                z = new TaskbarSafeZones { TrayHwnd = trayHwnd };
+                Win32Native.RECT trayRc;
+                if (trayHwnd != IntPtr.Zero && Win32Native.IsWindowVisible(trayHwnd) &&
+                    Win32Native.GetWindowRect(trayHwnd, out trayRc) &&
+                    trayRc.right > trayRc.left && trayRc.bottom > trayRc.top)
+                {
+                    z.IsValid = true;
+                    z.TrayLeft = trayRc.left;
+                    z.TrayTop = trayRc.top;
+                    z.TrayRight = trayRc.right;
+                    z.TrayBottom = trayRc.bottom;
+                }
+                else
+                {
+                    var sb = targetScreen != null
+                        ? targetScreen.Bounds
+                        : new System.Drawing.Rectangle(0, 0, (int)SystemParameters.PrimaryScreenWidth, (int)SystemParameters.PrimaryScreenHeight);
+                    z.IsValid = true;
+                    z.TrayLeft = sb.Left;
+                    z.TrayRight = sb.Right;
+                    z.TrayBottom = sb.Bottom;
+                    z.TrayTop = sb.Bottom - 48;
+                }
 
+                int fallbackNotifyLeft;
                 if (trayClass == "Shell_SecondaryTrayWnd")
                 {
-                    // Windows 11 secondary taskbar compact date/clock region on right edge (~72px)
-                    notifyLeft = trayRight - 72.0;
+                    fallbackNotifyLeft = z.TrayRight - 108; // Conservative until UIA probe resolves exact bell/clock width
                 }
                 else
                 {
                     IntPtr notifyHwnd = Win32Native.FindWindowEx(trayHwnd, IntPtr.Zero, "TrayNotifyWnd", null);
                     Win32Native.RECT notifyRc;
                     if (notifyHwnd != IntPtr.Zero && Win32Native.GetWindowRect(notifyHwnd, out notifyRc) && notifyRc.right > notifyRc.left)
-                        notifyLeft = notifyRc.left * fromDevX;
+                        fallbackNotifyLeft = notifyRc.left;
                     else
-                        notifyLeft = trayRight - 220.0;
+                        fallbackNotifyLeft = z.TrayRight - 220;
                 }
-            }
-            else
-            {
-                var sb = targetScreen != null
-                    ? targetScreen.Bounds
-                    : new System.Drawing.Rectangle(0, 0, (int)SystemParameters.PrimaryScreenWidth, (int)SystemParameters.PrimaryScreenHeight);
-                trayLeft = sb.Left * fromDevX;
-                trayRight = sb.Right * fromDevX;
-                trayBottom = sb.Bottom * fromDevY;
-                trayTop = trayBottom - 48.0;
-                notifyLeft = trayRight - ((targetScreen == null || targetScreen.Primary) ? 220.0 : 72.0);
+
+                int w = z.TrayRight - z.TrayLeft;
+                z.LeftStartPx = z.TrayLeft + 3;
+                z.LeftEndPx = z.TrayLeft + Math.Max(120, w / 3);
+                z.RightStartPx = z.TrayLeft + Math.Max(120, (w * 2) / 3);
+                z.RightEndPx = Math.Max(z.TrayLeft + 80, fallbackNotifyLeft - 5);
+                _barSafeZones = z;
             }
 
-            double trayH = Math.Max(36.0, trayBottom - trayTop);
-            double barScale = Math.Max(0.82, Math.Min(1.22, _config.TextScale));
-            double barH = (barScale > 1.06) ? Math.Max(36.0, trayH - 2.0) : Math.Max(34.0, trayH - 6.0);
-            double verticalCenteredTop = trayTop + Math.Max(1.0, (trayH - barH) * 0.5);
-
-            _isApplyingConfig = true;
-            try
-            {
-                MinWidth = isSplit ? 40 : 100;
-                SizeToContent = SizeToContent.Width;
-                Height = barH;
-
-                RootShell.Measure(new System.Windows.Size(double.PositiveInfinity, barH));
-                double measuredW = Math.Max(60.0, Math.Max(ActualWidth, RootShell.DesiredSize.Width));
-                double maxLeft = Math.Max(trayLeft + 6.0, trayRight - measuredW - 6.0);
-
-                if (_config.BarPosition == 0) // Left on selected Windows taskbar
-                {
-                    Left = Math.Max(trayLeft + 6.0, Math.Min(maxLeft, trayLeft + 8.0));
-                    Top = verticalCenteredTop;
-                }
-                else if (_config.BarPosition == 1) // Right on selected Windows taskbar (near clock/tray)
-                {
-                    double rightAnchored = notifyLeft - measuredW - 8.0;
-                    Left = Math.Max(trayLeft + 6.0, Math.Min(maxLeft, rightAnchored));
-                    Top = verticalCenteredTop;
-                }
-                else if (_config.BarPosition == 3) // Split Mode: Left Wing on MainWindow + Right Wing on TaskbarWingWindow
-                {
-                    Left = Math.Max(trayLeft + 2.0, Math.Min(maxLeft, trayLeft + 2.0));
-                    Top = verticalCenteredTop;
-
-                    if (_rightBarWing != null)
-                    {
-                        if (IsVisible && !_rightBarWing.IsVisible)
-                            _rightBarWing.Show();
-                        ApplyRightWingVisualStyle();
-
-                        _rightBarWing.SizeToContent = SizeToContent.Width;
-                        _rightBarWing.Height = barH;
-                        _rightBarWing.RootShell.Measure(new System.Windows.Size(double.PositiveInfinity, barH));
-                        double rw = Math.Max(60.0, Math.Max(_rightBarWing.ActualWidth, _rightBarWing.RootShell.DesiredSize.Width));
-
-                        _splitRightAnchorX = notifyLeft - 4.0;
-                        _splitMinX = trayLeft + 2.0;
-                        _splitMaxX = trayRight - 4.0;
-                        double rMaxL = Math.Max(_splitMinX, _splitMaxX - rw);
-                        _rightBarWing.Left = Math.Max(_splitMinX, Math.Min(rMaxL, _splitRightAnchorX - rw));
-                        _rightBarWing.Top = verticalCenteredTop;
-                    }
-                }
-                else // Free floating / custom placement
-                {
-                    if (_config.HasSavedPosition)
-                    {
-                        Left = Math.Max(SystemParameters.VirtualScreenLeft, Math.Min(SystemParameters.VirtualScreenLeft + SystemParameters.VirtualScreenWidth - measuredW, _config.WindowLeft));
-                        Top = Math.Max(SystemParameters.VirtualScreenTop, Math.Min(SystemParameters.VirtualScreenTop + SystemParameters.VirtualScreenHeight - barH, _config.WindowTop));
-                    }
-                    else
-                    {
-                        Left = Math.Max(trayLeft + 6.0, Math.Min(maxLeft, notifyLeft - measuredW - 8.0));
-                        Top = verticalCenteredTop;
-                    }
-                }
-            }
-            finally
-            {
-                _isApplyingConfig = false;
-            }
+            ApplyTaskbarBoundsAndFit(z);
 
             if (IsVisible)
                 EnsureAllTaskbarWindowsAbove(true);
+
+            if (_config.BarPosition != 2)
+                ScheduleBarSafeZoneProbe(true);
         }
 
         private void InitTrayIcon()
@@ -1162,6 +1487,7 @@ namespace PulseDesk
             _config.Language = Loc.NormalizeLang(lang);
             Loc.Current = _config.Language;
             _lastAudioDev = null;
+            ResetTextCaches();
             ApplyLocalization();
             ApplyConfigToUi();
             UpdateClockUi();
@@ -1863,9 +2189,7 @@ namespace PulseDesk
                 _trayGhostMenuItem.Checked = _config.ClickThroughMode;
 
             byte bgAlpha = (byte)Math.Max(110, Math.Min(250, (int)Math.Round(_config.Opacity * 245.0)));
-            var bgBrush = new SolidColorBrush(System.Windows.Media.Color.FromArgb(bgAlpha, 13, 18, 27));
-            bgBrush.Freeze();
-            RootShell.Background = bgBrush;
+            RootShell.Background = GetCachedBgBrush(bgAlpha);
 
             var accent = GetAccentColor(_config.AccentTheme);
             var accentBrush = Freeze(accent);
@@ -1906,13 +2230,13 @@ namespace PulseDesk
                 else
                 {
                     byte barAlpha = (byte)Math.Max(140, Math.Min(248, (int)Math.Round(_config.Opacity * 245.0)));
-                    RootShell.Background = Freeze(System.Windows.Media.Color.FromArgb(barAlpha, 18, 22, 31));
+                    RootShell.Background = GetCachedBarBgBrush(barAlpha);
                     RootShell.BorderThickness = new Thickness(1);
                     ShadowRing.Margin = new Thickness(0);
                     ShadowRing.BorderThickness = new Thickness(0);
                     ShadowRing.CornerRadius = new CornerRadius(8);
                     RootShell.CornerRadius = new CornerRadius(8);
-                    RootContentGrid.Margin = new Thickness(8, 2, 8, 2);
+                    RootContentGrid.Margin = new Thickness(6, 2, 6, 2);
                 }
 
                 HeaderDragBar.Visibility = Visibility.Collapsed;
@@ -1934,10 +2258,6 @@ namespace PulseDesk
 
                 SetResizeThumbsEnabled(false, horizontalOnly: true);
                 ResizeCornerCue.Visibility = Visibility.Collapsed;
-                double barScale = Math.Max(0.82, Math.Min(1.22, _config.TextScale));
-                CardTaskbarBar.LayoutTransform = (Math.Abs(barScale - 1.0) > 0.01)
-                    ? new ScaleTransform(barScale, barScale)
-                    : Transform.Identity;
                 if (_lastPeripherals != null)
                     UpdatePeripheralsUi(_lastPeripherals);
                 PositionTaskbarBar();
@@ -1945,6 +2265,9 @@ namespace PulseDesk
             }
 
             CardTaskbarBar.LayoutTransform = Transform.Identity;
+            _appliedMainBarScale = 1.0;
+            _appliedWingBarScale = 1.0;
+            MaxWidth = double.PositiveInfinity;
             _useLightBarPalette = false;
             UpdateBarAdaptiveBrushes(false);
             SyncSplitBarSegments(false);
@@ -2488,10 +2811,25 @@ namespace PulseDesk
             }
             else if (_config.DisplayMode == (int)DisplayModeKind.TaskbarBar &&
                      PanelSettings.Visibility != Visibility.Visible &&
-                     _config.BarPosition == 1 &&
+                     _config.BarPosition != 2 &&
                      Math.Abs(e.PreviousSize.Width - e.NewSize.Width) > 1.5)
             {
-                PositionTaskbarBar();
+                if (_barSafeZones.IsValid)
+                {
+                    if (_config.BarPosition == 1)
+                    {
+                        double availR = Math.Max(48.0, _splitMaxX - _splitMinX);
+                        if (e.NewSize.Width > availR + 0.5)
+                            ApplyTaskbarBoundsAndFit(_barSafeZones);
+                        else
+                            Left = Math.Max(_splitMinX, _splitMaxX - e.NewSize.Width);
+                    }
+                    else if ((_config.BarPosition == 0 || _config.BarPosition == 3) &&
+                             e.NewSize.Width > Math.Max(40.0, _barLeftEndDip - _barLeftStartDip) + 0.5)
+                    {
+                        ApplyTaskbarBoundsAndFit(_barSafeZones);
+                    }
+                }
             }
         }
 
@@ -2511,9 +2849,29 @@ namespace PulseDesk
             }
         }
 
+        private bool TryShowSafeBalloonTip(int timeoutMs, string title, string text, Forms.ToolTipIcon icon)
+        {
+            if (_trayIcon == null) return false;
+            // Never emit Windows balloon/toast notifications while any game/app is fullscreen (prevents minimizing fullscreen games)
+            if (SystemTelemetryService.IsAnyFullscreenWindowActive())
+                return false;
+            try
+            {
+                _trayIcon.ShowBalloonTip(timeoutMs, title, text, icon);
+                return true;
+            }
+            catch { return false; }
+        }
+
         private void ClockTimer_Tick(object sender, EventArgs e)
         {
             _clockTickCount++;
+
+            if (_pendingFocusDoneBalloon && (_clockTickCount % 2 == 0))
+            {
+                if (TryShowSafeBalloonTip(4000, Loc.Get("focus_done_title"), Loc.Get("focus_done_body"), Forms.ToolTipIcon.Info))
+                    _pendingFocusDoneBalloon = false;
+            }
 
             if (_config.HideInFullscreen && !_userHidden && (_clockTickCount % 2 == 0))
             {
@@ -2550,8 +2908,8 @@ namespace PulseDesk
                     _focusRunning = false;
                     BtnFocusToggle.Content = "\u25B6";
                     UpdateFocusTimerUi();
-                    if (_trayIcon != null)
-                        _trayIcon.ShowBalloonTip(4000, Loc.Get("focus_done_title"), Loc.Get("focus_done_body"), Forms.ToolTipIcon.Info);
+                    if (!TryShowSafeBalloonTip(4000, Loc.Get("focus_done_title"), Loc.Get("focus_done_body"), Forms.ToolTipIcon.Info))
+                        _pendingFocusDoneBalloon = true;
                 }
             }
         }
@@ -2559,25 +2917,47 @@ namespace PulseDesk
         private void UpdateClockUi()
         {
             DateTime now = DateTime.Now;
-            var culture = Loc.GetDateCulture();
-            string hm = now.ToString("HH:mm");
             if (_config.DisplayMode == (int)DisplayModeKind.TaskbarBar)
             {
-                TxtBarClock.Text = _config.ShowSeconds ? now.ToString("HH:mm:ss") : hm;
+                if (!_config.ShowClock) return;
+                string barClock = _config.ShowSeconds ? now.ToString("HH:mm:ss") : now.ToString("HH:mm");
+                if (_lastClockSec != barClock)
+                {
+                    _lastClockSec = barClock;
+                    TxtBarClock.Text = barClock;
+                }
                 return;
             }
 
-            TxtClockMain.Text = hm;
-            if (_config.ShowSeconds)
-                TxtClockSec.Text = now.ToString(":ss");
-            if (_config.DisplayMode == (int)DisplayModeKind.Compact)
-                TxtCompactTime.Text = hm;
+            string hm = now.ToString("HH:mm");
+            if (_lastClockHm != hm)
+            {
+                _lastClockHm = hm;
+                TxtClockMain.Text = hm;
+                if (_config.DisplayMode == (int)DisplayModeKind.Compact)
+                    TxtCompactTime.Text = hm;
+            }
 
-            string rawDate = now.ToString("dddd d MMMM", culture);
-            if (rawDate.Length > 0)
-                rawDate = char.ToUpper(rawDate[0], culture) + rawDate.Substring(1);
-            if (TxtDate.Text != rawDate)
-                TxtDate.Text = rawDate;
+            if (_config.ShowSeconds)
+            {
+                string sec = now.ToString(":ss");
+                if (_lastClockSec != sec)
+                {
+                    _lastClockSec = sec;
+                    TxtClockSec.Text = sec;
+                }
+            }
+
+            if (_lastDateDay != now.DayOfYear)
+            {
+                _lastDateDay = now.DayOfYear;
+                var culture = Loc.GetDateCulture();
+                string rawDate = now.ToString("dddd d MMMM", culture);
+                if (rawDate.Length > 0)
+                    rawDate = char.ToUpper(rawDate[0], culture) + rawDate.Substring(1);
+                if (TxtDate.Text != rawDate)
+                    TxtDate.Text = rawDate;
+            }
         }
 
         private void UpdateFocusTimerUi()
@@ -2599,14 +2979,16 @@ namespace PulseDesk
             RefreshPerfTick(_perfTickCount % 5 == 0);
             if (_config.ShowAudio)
                 RefreshAudioUi();
-            if (_config.ShowQuickActions && (_perfTickCount % 5 == 0))
+            if (_config.ShowQuickActions && (_perfTickCount % 10 == 0))
                 RefreshPowerPlanHighlight();
 
             if (_config.DisplayMode == (int)DisplayModeKind.TaskbarBar &&
-                _config.BarPosition != 2 &&
-                (_perfTickCount % 2 == 0))
+                _config.BarPosition != 2)
             {
-                EnsureAllTaskbarWindowsAbove(false);
+                if (_perfTickCount % 2 == 0)
+                    EnsureAllTaskbarWindowsAbove(false);
+                if ((DateTime.UtcNow - _lastBarProbeUtc).TotalSeconds >= 2.5)
+                    ScheduleBarSafeZoneProbe(false);
             }
         }
 
@@ -2617,29 +2999,68 @@ namespace PulseDesk
             bool isBar = (mode == DisplayModeKind.TaskbarBar);
 
             bool needCpu = _config.ShowCpu;
+            bool needCpuFreq = isWidget && _config.ShowCpu;
             bool needRam = _config.ShowRam;
             bool needUptime = _config.ShowUptime && isWidget;
             bool needDrives = _config.ShowStorage && refreshDrives && isWidget;
             bool needTopProcs = _config.ShowTopProcesses && isWidget;
-            bool needGpu = _config.ShowGpu || _config.HighGpuTempAlert;
+            bool needGpuMetrics = _config.ShowGpu || _config.HighGpuTempAlert;
+            bool needVram = isWidget && _config.ShowGpu;
             bool needNet = _config.ShowNetwork;
 
             SystemStats sys = (needCpu || needRam || needUptime || needDrives || needTopProcs)
-                ? _sysService.Collect(needCpu, needRam, needDrives, needTopProcs)
+                ? _sysService.Collect(needCpu, needCpuFreq, needRam, needDrives, needTopProcs)
                 : null;
-            GpuStats gpu = needGpu ? _gpuService.Collect() : null;
+            GpuStats gpu = (needGpuMetrics || needCpu) ? _gpuService.Collect(needGpuMetrics, needVram, needCpu) : null;
             NetworkStats net = needNet ? _netService.Collect(_config.ShowPing) : null;
+
+            int? cpuTemp = (gpu != null) ? gpu.CpuTempC : null;
+            string cpuTempSrc = (gpu != null) ? gpu.CpuTempSource : null;
 
             if (sys != null)
             {
                 if (needUptime)
-                    TxtUptime.Text = "Up " + FormatUptime(sys.Uptime);
+                {
+                    int upMin = (int)sys.Uptime.TotalMinutes;
+                    if (_lastUptimeMin != upMin)
+                    {
+                        _lastUptimeMin = upMin;
+                        TxtUptime.Text = "Up " + FormatUptime(sys.Uptime);
+                    }
+                }
+
+                int cpuPctInt = (int)Math.Round(sys.CpuUsagePercent);
+                int ramPctInt = (int)Math.Round(sys.RamUsagePercent);
 
                 if (isWidget && _config.ShowCpu)
                 {
                     string cpuTitle = ShortenCpuName(sys.CpuName);
                     if (TxtCpuTitle.Text != cpuTitle) TxtCpuTitle.Text = cpuTitle;
-                    TxtCpuPct.Text = string.Format("{0:0}%", sys.CpuUsagePercent);
+                    if (_lastCpuPctInt != cpuPctInt)
+                    {
+                        _lastCpuPctInt = cpuPctInt;
+                        TxtCpuPct.Text = PctStr(cpuPctInt);
+                    }
+                    if (cpuTemp.HasValue)
+                    {
+                        int ct = cpuTemp.Value;
+                        if (_lastCpuTempInt != ct || _lastCpuTempSrc != cpuTempSrc)
+                        {
+                            _lastCpuTempInt = ct;
+                            _lastCpuTempSrc = cpuTempSrc;
+                            TxtCpuTemp.Text = ct + "°C";
+                            TxtCpuTemp.Foreground = GetThresholdBrush(ct, 72, 85);
+                            TxtCpuTemp.ToolTip = !string.IsNullOrEmpty(cpuTempSrc) ? Loc.Get(cpuTempSrc) : null;
+                            TxtCpuTemp.Visibility = Visibility.Visible;
+                        }
+                    }
+                    else if (_lastCpuTempInt != -1)
+                    {
+                        _lastCpuTempInt = -1;
+                        _lastCpuTempSrc = null;
+                        TxtCpuTemp.Text = "";
+                        TxtCpuTemp.Visibility = Visibility.Collapsed;
+                    }
                     TxtCpuFreq.Text = sys.CpuCurrentMhz > 0
                         ? string.Format(CultureInfo.InvariantCulture, "{0:0.00} GHz", sys.CpuCurrentMhz / 1000.0)
                         : (sys.CpuLogicalCores + " " + Loc.Get("threads_lbl"));
@@ -2649,7 +3070,11 @@ namespace PulseDesk
 
                 if (isWidget && _config.ShowRam)
                 {
-                    TxtRamPct.Text = string.Format("{0:0}%", sys.RamUsagePercent);
+                    if (_lastRamPctInt != ramPctInt)
+                    {
+                        _lastRamPctInt = ramPctInt;
+                        TxtRamPct.Text = PctStr(ramPctInt);
+                    }
                     TxtRamDetail.Text = string.Format(CultureInfo.InvariantCulture, "{0:0.0} / {1:0.0} {2}", sys.RamUsedGb, sys.RamTotalGb, Loc.Get("unit_gb"));
                     BarRam.Value = sys.RamUsagePercent;
                     SparkRam.AddSample(sys.RamUsagePercent);
@@ -2663,21 +3088,54 @@ namespace PulseDesk
 
                 if (isBar)
                 {
-                    TxtBarCpu.Text = string.Format("{0:0}%", sys.CpuUsagePercent);
-                    TxtBarRam.Text = string.Format("{0:0}%", sys.RamUsagePercent);
+                    if (_config.ShowCpu)
+                    {
+                        if (_lastCpuPctInt != cpuPctInt)
+                        {
+                            _lastCpuPctInt = cpuPctInt;
+                            TxtBarCpu.Text = PctStr(cpuPctInt);
+                        }
+                        if (cpuTemp.HasValue)
+                        {
+                            int ct = cpuTemp.Value;
+                        if (_lastCpuTempInt != ct || _lastCpuTempSrc != cpuTempSrc)
+                        {
+                            bool grew = _lastCpuTempInt < 0;
+                            _lastCpuTempInt = ct;
+                            _lastCpuTempSrc = cpuTempSrc;
+                            TxtBarCpuTemp.Text = ct + "°";
+                            TxtBarCpuTemp.Foreground = GetThresholdBrush(ct, 72, 85, _useLightBarPalette);
+                            BarSegCpu.ToolTip = !string.IsNullOrEmpty(cpuTempSrc) ? Loc.Get(cpuTempSrc) : null;
+                            if (grew && _config.BarPosition != 2 && _barSafeZones.IsValid)
+                                ApplyTaskbarBoundsAndFit(_barSafeZones);
+                        }
+                        }
+                        else if (_lastCpuTempInt != -1)
+                        {
+                            _lastCpuTempInt = -1;
+                            _lastCpuTempSrc = null;
+                            TxtBarCpuTemp.Text = "";
+                            BarSegCpu.ToolTip = null;
+                        }
+                    }
+
+                    if (_config.ShowRam && _lastRamPctInt != ramPctInt)
+                    {
+                        _lastRamPctInt = ramPctInt;
+                        TxtBarRam.Text = PctStr(ramPctInt);
+                    }
                 }
             }
 
-            if (gpu != null)
+            if (gpu != null && needGpuMetrics)
             {
                 if (_config.HighGpuTempAlert && gpu.IsAvailable && gpu.EdgeTempC.HasValue)
                 {
                     int t = gpu.EdgeTempC.Value;
                     if (t >= _config.HighGpuTempThreshold && !_gpuAlertedHigh)
                     {
-                        _gpuAlertedHigh = true;
-                        if (_trayIcon != null)
-                            _trayIcon.ShowBalloonTip(5000, Loc.Get("gpu_high_title"), Loc.Format("gpu_high_body_fmt", t), Forms.ToolTipIcon.Warning);
+                        if (TryShowSafeBalloonTip(5000, Loc.Get("gpu_high_title"), Loc.Format("gpu_high_body_fmt", t), Forms.ToolTipIcon.Warning))
+                            _gpuAlertedHigh = true;
                     }
                     else if (t < _config.HighGpuTempThreshold - 6)
                     {
@@ -2685,45 +3143,58 @@ namespace PulseDesk
                     }
                 }
 
+                int gpuPctInt = (int)Math.Round(gpu.UsagePercent);
                 if (isWidget && _config.ShowGpu)
                 {
                     if (gpu.IsAvailable)
                     {
                         string gpuTitle = ShortenGpuName(gpu.Name);
                         if (TxtGpuTitle.Text != gpuTitle) TxtGpuTitle.Text = gpuTitle;
-                        TxtGpuPct.Text = string.Format("{0:0}%", gpu.UsagePercent);
+                        if (_lastGpuPctInt != gpuPctInt)
+                        {
+                            _lastGpuPctInt = gpuPctInt;
+                            TxtGpuPct.Text = PctStr(gpuPctInt);
+                        }
                         BarGpu.Value = gpu.UsagePercent;
                         SparkGpu.AddSample(gpu.UsagePercent);
 
                         if (gpu.EdgeTempC.HasValue)
                         {
                             int t = gpu.EdgeTempC.Value;
-                            TxtGpuTemp.Text = gpu.HotspotTempC.HasValue
-                                ? string.Format("{0}°C ({1}°)", t, gpu.HotspotTempC.Value)
-                                : (t + "°C");
-                            TxtGpuTemp.Foreground = GetThresholdBrush(t, 72, 85);
+                            int hs = gpu.HotspotTempC.HasValue ? gpu.HotspotTempC.Value : -1;
+                            if (_lastGpuTempInt != t || _lastGpuHotspotInt != hs)
+                            {
+                                _lastGpuTempInt = t;
+                                _lastGpuHotspotInt = hs;
+                                TxtGpuTemp.Text = hs >= 0 ? string.Format("{0}°C ({1}°)", t, hs) : (t + "°C");
+                                TxtGpuTemp.Foreground = GetThresholdBrush(t, 72, 85);
+                            }
                         }
-                        else
+                        else if (_lastGpuTempInt != -1)
+                        {
+                            _lastGpuTempInt = -1;
+                            _lastGpuHotspotInt = -1;
                             TxtGpuTemp.Text = "";
+                        }
 
                         TxtGpuVram.Text = gpu.VramTotalGb > 0
                             ? string.Format(CultureInfo.InvariantCulture, "VRAM {0:0.0}/{1:0} {2}", gpu.VramUsedGb, gpu.VramTotalGb, Loc.Get("unit_gb"))
                             : "";
 
-                        var metaParts = new List<string>(3);
-                        if (gpu.CoreClockMhz.HasValue) metaParts.Add(gpu.CoreClockMhz.Value + " MHz");
+                        _gpuMetaParts.Clear();
+                        if (gpu.CoreClockMhz.HasValue) _gpuMetaParts.Add(gpu.CoreClockMhz.Value + " MHz");
                         if (gpu.FanPercent.HasValue)
                         {
                             string fan = Loc.Get("gpu_fan_prefix") + " " + gpu.FanPercent.Value + "%";
                             if (gpu.FanRpm.HasValue && gpu.FanRpm.Value > 0)
                                 fan += " (" + gpu.FanRpm.Value + " " + Loc.Get("gpu_rpm") + ")";
-                            metaParts.Add(fan);
+                            _gpuMetaParts.Add(fan);
                         }
                         if (gpu.PowerWatts.HasValue && gpu.PowerWatts.Value > 0)
-                            metaParts.Add(gpu.PowerWatts.Value + " W");
+                            _gpuMetaParts.Add(gpu.PowerWatts.Value + " W");
 
-                        TxtGpuMeta.Text = string.Join("  •  ", metaParts.ToArray());
-                        TxtGpuMeta.Visibility = metaParts.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+                        TxtGpuMeta.Text = _gpuMetaParts.Count > 0 ? string.Join("  •  ", _gpuMetaParts.ToArray()) : "";
+                        TxtGpuMeta.Visibility = _gpuMetaParts.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
                     }
                     else
                     {
@@ -2735,14 +3206,39 @@ namespace PulseDesk
                 }
                 else if (isBar && _config.ShowGpu)
                 {
-                    TxtBarGpu.Text = gpu.IsAvailable ? string.Format("{0:0}%", gpu.UsagePercent) : "--";
-                    if (gpu.IsAvailable && gpu.EdgeTempC.HasValue)
+                    if (gpu.IsAvailable)
                     {
-                        TxtBarGpuTemp.Text = gpu.EdgeTempC.Value + "°";
-                        TxtBarGpuTemp.Foreground = GetThresholdBrush(gpu.EdgeTempC.Value, 72, 85, _useLightBarPalette);
+                        if (_lastGpuPctInt != gpuPctInt)
+                        {
+                            _lastGpuPctInt = gpuPctInt;
+                            TxtBarGpu.Text = PctStr(gpuPctInt);
+                        }
+                        if (gpu.EdgeTempC.HasValue)
+                        {
+                            int t = gpu.EdgeTempC.Value;
+                            if (_lastGpuTempInt != t)
+                            {
+                                bool grew = _lastGpuTempInt < 0;
+                                _lastGpuTempInt = t;
+                                TxtBarGpuTemp.Text = t + "°";
+                                TxtBarGpuTemp.Foreground = GetThresholdBrush(t, 72, 85, _useLightBarPalette);
+                                if (grew && _config.BarPosition != 2 && _barSafeZones.IsValid)
+                                    ApplyTaskbarBoundsAndFit(_barSafeZones);
+                            }
+                        }
+                        else if (_lastGpuTempInt != -1)
+                        {
+                            _lastGpuTempInt = -1;
+                            TxtBarGpuTemp.Text = "";
+                        }
                     }
                     else
+                    {
+                        TxtBarGpu.Text = "--";
                         TxtBarGpuTemp.Text = "";
+                        _lastGpuPctInt = -1;
+                        _lastGpuTempInt = -1;
+                    }
                 }
             }
 
@@ -2752,25 +3248,34 @@ namespace PulseDesk
                 {
                     if (net.IsConnected)
                     {
-                        TxtNetTitle.Text = string.IsNullOrEmpty(net.LocalIp)
+                        string nt = string.IsNullOrEmpty(net.LocalIp)
                             ? net.AdapterName.ToUpperInvariant()
                             : string.Format("{0}  •  {1}", net.AdapterName, net.LocalIp);
-                        TxtNetDown.Text = FormatRate(net.DownloadBytesPerSec, _config.NetworkShowBits);
-                        TxtNetUp.Text = FormatRate(net.UploadBytesPerSec, _config.NetworkShowBits);
+                        if (TxtNetTitle.Text != nt) TxtNetTitle.Text = nt;
+
+                        string dStr = FormatRate(net.DownloadBytesPerSec, _config.NetworkShowBits);
+                        string uStr = FormatRate(net.UploadBytesPerSec, _config.NetworkShowBits);
+                        if (_lastNetDown != dStr) { _lastNetDown = dStr; TxtNetDown.Text = dStr; }
+                        if (_lastNetUp != uStr) { _lastNetUp = uStr; TxtNetUp.Text = uStr; }
                         SparkNet.AddSample((net.DownloadBytesPerSec + net.UploadBytesPerSec) / 1024.0);
 
                         if (_config.ShowNetworkSessionTotal)
                             TxtNetSession.Text = Loc.Format("net_session_fmt", FormatBytes(net.SessionRxBytes), FormatBytes(net.SessionTxBytes));
 
-                        if (net.PingMs.HasValue)
+                        long pingKey = net.PingMs.HasValue ? net.PingMs.Value : -1;
+                        if (_lastNetPingVal != pingKey)
                         {
-                            TxtNetPing.Text = "Ping " + net.PingMs.Value + " ms";
-                            TxtNetPing.Foreground = GetThresholdBrush(net.PingMs.Value, 60, 120);
-                        }
-                        else
-                        {
-                            TxtNetPing.Text = "Ping -- ms";
-                            TxtNetPing.Foreground = BrushMuted;
+                            _lastNetPingVal = pingKey;
+                            if (pingKey >= 0)
+                            {
+                                TxtNetPing.Text = "Ping " + pingKey + " ms";
+                                TxtNetPing.Foreground = GetThresholdBrush(pingKey, 60, 120);
+                            }
+                            else
+                            {
+                                TxtNetPing.Text = "Ping -- ms";
+                                TxtNetPing.Foreground = BrushMuted;
+                            }
                         }
                     }
                     else
@@ -2780,48 +3285,71 @@ namespace PulseDesk
                         TxtNetDown.Text = zeroRate;
                         TxtNetUp.Text = zeroRate;
                         TxtNetPing.Text = Loc.Get("offline_short");
+                        _lastNetDown = zeroRate;
+                        _lastNetUp = zeroRate;
+                        _lastNetPingVal = -2;
                     }
                 }
                 else if (isBar)
                 {
                     if (net.IsConnected)
                     {
-                        TxtBarNetDown.Text = "\u2193 " + FormatRate(net.DownloadBytesPerSec, _config.NetworkShowBits);
-                        TxtBarNetUp.Text = "\u2191 " + FormatRate(net.UploadBytesPerSec, _config.NetworkShowBits);
-                        if (_config.ShowPing && net.PingMs.HasValue)
+                        string dStr = "\u2193 " + FormatRate(net.DownloadBytesPerSec, _config.NetworkShowBits);
+                        string uStr = "\u2191 " + FormatRate(net.UploadBytesPerSec, _config.NetworkShowBits);
+                        bool netLenGrew = (_lastNetDown != null && dStr.Length > _lastNetDown.Length) ||
+                                          (_lastNetUp != null && uStr.Length > _lastNetUp.Length);
+                        if (_lastNetDown != dStr) { _lastNetDown = dStr; TxtBarNetDown.Text = dStr; }
+                        if (_lastNetUp != uStr) { _lastNetUp = uStr; TxtBarNetUp.Text = uStr; }
+
+                        long pingKey = (_config.ShowPing && net.PingMs.HasValue) ? net.PingMs.Value : -1;
+                        bool pingAppeared = _lastNetPingVal < 0 && pingKey >= 0;
+                        if (_lastNetPingVal != pingKey)
                         {
-                            TxtBarPing.Text = net.PingMs.Value + "ms";
-                            TxtBarPing.Foreground = GetThresholdBrush(net.PingMs.Value, 60, 120, _useLightBarPalette);
+                            _lastNetPingVal = pingKey;
+                            if (pingKey >= 0)
+                            {
+                                TxtBarPing.Text = pingKey + "ms";
+                                TxtBarPing.Foreground = GetThresholdBrush(pingKey, 60, 120, _useLightBarPalette);
+                            }
+                            else
+                                TxtBarPing.Text = "";
                         }
-                        else
-                            TxtBarPing.Text = "";
+                        if ((netLenGrew || pingAppeared) && _config.BarPosition != 2 && _barSafeZones.IsValid)
+                            ApplyTaskbarBoundsAndFit(_barSafeZones);
                     }
                     else
                     {
-                        TxtBarNetDown.Text = Loc.Get("offline_short");
-                        TxtBarNetUp.Text = "";
-                        TxtBarPing.Text = "";
+                        string off = Loc.Get("offline_short");
+                        if (_lastNetDown != off) { _lastNetDown = off; TxtBarNetDown.Text = off; }
+                        if (_lastNetUp != "") { _lastNetUp = ""; TxtBarNetUp.Text = ""; }
+                        if (_lastNetPingVal != -1) { _lastNetPingVal = -1; TxtBarPing.Text = ""; }
                     }
                 }
             }
 
             if (mode == DisplayModeKind.Compact && sys != null)
             {
-                var cParts = new List<string>(4);
-                if (_config.ShowCpu) cParts.Add(string.Format("CPU {0:0}%", sys.CpuUsagePercent));
-                if (_config.ShowRam) cParts.Add(string.Format("RAM {0:0}%", sys.RamUsagePercent));
+                _compactParts.Clear();
+                if (_config.ShowCpu)
+                {
+                    string cpuStr = cpuTemp.HasValue
+                        ? string.Format("CPU {0:0}% {1}°", sys.CpuUsagePercent, cpuTemp.Value)
+                        : string.Format("CPU {0:0}%", sys.CpuUsagePercent);
+                    _compactParts.Add(cpuStr);
+                }
+                if (_config.ShowRam) _compactParts.Add("RAM " + PctStr(sys.RamUsagePercent));
                 if (_config.ShowGpu)
                 {
                     string gpuStr = (gpu != null && gpu.IsAvailable)
                         ? string.Format("GPU {0:0}%{1}", gpu.UsagePercent, gpu.EdgeTempC.HasValue ? (" " + gpu.EdgeTempC.Value + "°") : "")
                         : "GPU --";
-                    cParts.Add(gpuStr);
+                    _compactParts.Add(gpuStr);
                 }
                 if (_config.ShowNetwork && net != null && net.IsConnected)
-                    cParts.Add("\u2193 " + FormatRate(net.DownloadBytesPerSec, _config.NetworkShowBits));
+                    _compactParts.Add("\u2193 " + FormatRate(net.DownloadBytesPerSec, _config.NetworkShowBits));
 
-                TxtCompactPerf.Text = cParts.Count > 0 ? string.Join("  \u2022  ", cParts.ToArray()) : "";
-                TxtCompactPerf.Visibility = cParts.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+                TxtCompactPerf.Text = _compactParts.Count > 0 ? string.Join("  \u2022  ", _compactParts.ToArray()) : "";
+                TxtCompactPerf.Visibility = _compactParts.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
                 TxtCompactHeader.Text = (_config.ShowPeripherals && _lowestPeriphPct >= 0) ? Loc.Format("bat_min_fmt", _lowestPeriphPct) : "";
                 if (_config.ShowWeather && _lastWeather != null && _lastWeather.IsLoaded)
                     TxtCompactWeather.Text = string.Format("{0} {1:0}°C {2}", MapWeatherGlyph(_lastWeather.IconGlyph), _lastWeather.TemperatureC, _lastWeather.City);
@@ -2896,7 +3424,8 @@ namespace PulseDesk
         private void UpdatePeripheralsUi(List<PeripheralBatteryInfo> items)
         {
             _lastPeripherals = items;
-            var compactParts = new List<string>(items.Count);
+            int prevCount = _periphItems.Count;
+            _periphCompactParts.Clear();
             int lowest = -1;
 
             while (_periphItems.Count > items.Count)
@@ -2909,6 +3438,8 @@ namespace PulseDesk
                 System.Windows.Media.Brush pctBrush;
                 System.Windows.Media.Brush barBrush;
                 System.Windows.Media.Brush barPctBrush;
+
+                string displayName = !string.IsNullOrEmpty(p.NameKey) ? Loc.Get(p.NameKey) : p.Name;
 
                 if (!online)
                 {
@@ -2927,12 +3458,15 @@ namespace PulseDesk
 
                     if (_config.LowBatteryAlert && p.IsConnected && !p.IsCharging && p.Percentage <= _config.LowBatteryThreshold)
                     {
-                        if (_alertedLowBatIds.Add(p.Id) && _trayIcon != null)
+                        if (!_alertedLowBatIds.Contains(p.Id))
                         {
-                            _trayIcon.ShowBalloonTip(5000,
-                                Loc.Format("low_bat_title_fmt", p.Name),
+                            if (TryShowSafeBalloonTip(5000,
+                                Loc.Format("low_bat_title_fmt", displayName),
                                 Loc.Format("low_bat_body_fmt", p.Percentage),
-                                Forms.ToolTipIcon.Warning);
+                                Forms.ToolTipIcon.Warning))
+                            {
+                                _alertedLowBatIds.Add(p.Id);
+                            }
                         }
                     }
                     else if (p.Percentage > _config.LowBatteryThreshold + 5 || p.IsCharging)
@@ -2941,28 +3475,31 @@ namespace PulseDesk
                     }
                 }
 
-                string displayName = !string.IsNullOrEmpty(p.NameKey) ? Loc.Get(p.NameKey) : p.Name;
                 string rawNote = !string.IsNullOrEmpty(p.StatusKey) ? Loc.Get(p.StatusKey) : p.StatusNote;
                 string glyph = GetPeripheralGlyph(p.Kind);
-                string pctLabel = !p.IsConnected && !p.IsSleeping
+                string basePct = PctStr(p.Percentage);
+                string pctLabel = !online
                     ? "--"
-                    : (p.IsCharging ? ("\u26A1 " + p.Percentage + "%") : (p.Percentage + "%"));
+                    : (p.IsCharging ? ("\u26A1 " + basePct) : basePct);
+                string barPctLabel = !online
+                    ? "--"
+                    : (p.IsCharging ? ("\u26A1" + basePct) : basePct);
                 string note = !string.IsNullOrEmpty(rawNote) ? ("(" + rawNote + ")") : "";
                 int val = online ? p.Percentage : 0;
 
                 if (i < _periphItems.Count)
                 {
-                    _periphItems[i].Update(glyph, displayName, note, val, pctLabel, pctBrush, barBrush, barPctBrush);
+                    _periphItems[i].Update(glyph, displayName, note, val, pctLabel, barPctLabel, pctBrush, barBrush, barPctBrush);
                 }
                 else
                 {
                     var vm = new PeripheralViewItem();
-                    vm.Update(glyph, displayName, note, val, pctLabel, pctBrush, barBrush, barPctBrush);
+                    vm.Update(glyph, displayName, note, val, pctLabel, barPctLabel, pctBrush, barBrush, barPctBrush);
                     _periphItems.Add(vm);
                 }
 
                 if (online)
-                    compactParts.Add(glyph + " " + p.Percentage + "%");
+                    _periphCompactParts.Add(glyph + " " + basePct);
             }
 
             _lowestPeriphPct = lowest;
@@ -2974,9 +3511,11 @@ namespace PulseDesk
                 {
                     UpdateWingLeadingDividers(CardTaskbarBar);
                     if (_rightBarWing != null) UpdateWingLeadingDividers(_rightBarWing.WingHostPanel);
+                    if (prevCount != _periphItems.Count && _barSafeZones.IsValid)
+                        ApplyTaskbarBoundsAndFit(_barSafeZones);
                 }
             }
-            TxtCompactBatt.Text = compactParts.Count > 0 ? string.Join("  ", compactParts.ToArray()) : Loc.Get("periph_none");
+            TxtCompactBatt.Text = _periphCompactParts.Count > 0 ? string.Join("  ", _periphCompactParts.ToArray()) : Loc.Get("periph_none");
         }
 
         private void RefreshWeatherAsync()
@@ -3624,7 +4163,8 @@ namespace PulseDesk
             _userHidden = false;
             _autoHiddenFullscreen = false;
             Show();
-            if (!_config.ClickThroughMode)
+            if (!_config.ClickThroughMode &&
+                (_config.DisplayMode != (int)DisplayModeKind.TaskbarBar || PanelSettings.Visibility == Visibility.Visible))
                 Activate();
             if (_config.DisplayMode == (int)DisplayModeKind.TaskbarBar)
                 PositionTaskbarBar();
@@ -3665,6 +4205,7 @@ namespace PulseDesk
             _perfTimer.Stop();
             _peripheralTimer.Stop();
             _weatherTimer.Stop();
+            if (_startupTrimTimer != null) _startupTrimTimer.Stop();
 
             RemoveWinEventHook();
 
@@ -3712,6 +4253,11 @@ namespace PulseDesk
                 _trayIcon.Visible = false;
                 _trayIcon.Dispose();
                 _trayIcon = null;
+            }
+            if (_trayMenu != null)
+            {
+                _trayMenu.Dispose();
+                _trayMenu = null;
             }
             if (_generatedTrayIcon != null)
             {
@@ -3818,6 +4364,7 @@ namespace PulseDesk
             private string _note = "";
             private int _percentage;
             private string _pctLabel = "";
+            private string _barPctLabel = "";
             private System.Windows.Media.Brush _pctBrush = BrushMuted;
             private System.Windows.Media.Brush _barBrush = BrushBarGrey;
             private System.Windows.Media.Brush _barPctBrush = BrushMuted;
@@ -3829,19 +4376,20 @@ namespace PulseDesk
             public string Note { get { return _note; } }
             public int Percentage { get { return _percentage; } }
             public string PctLabel { get { return _pctLabel; } }
+            public string BarPctLabel { get { return _barPctLabel; } }
             public System.Windows.Media.Brush PctBrush { get { return _pctBrush; } }
             public System.Windows.Media.Brush BarBrush { get { return _barBrush; } }
             public System.Windows.Media.Brush BarPctBrush { get { return _barPctBrush; } }
 
-            public void Update(string icon, string name, string note, int pct, string pctLabel, System.Windows.Media.Brush pctBrush, System.Windows.Media.Brush barBrush, System.Windows.Media.Brush barPctBrush)
+            public void Update(string icon, string name, string note, int pct, string pctLabel, string barPctLabel, System.Windows.Media.Brush pctBrush, System.Windows.Media.Brush barBrush, System.Windows.Media.Brush barPctBrush)
             {
                 bool changed = _icon != icon || _name != name || _note != note || _percentage != pct ||
-                               _pctLabel != pctLabel || !ReferenceEquals(_pctBrush, pctBrush) ||
+                               _pctLabel != pctLabel || _barPctLabel != barPctLabel || !ReferenceEquals(_pctBrush, pctBrush) ||
                                !ReferenceEquals(_barBrush, barBrush) || !ReferenceEquals(_barPctBrush, barPctBrush);
                 if (!changed) return;
 
                 _icon = icon; _name = name; _note = note; _percentage = pct;
-                _pctLabel = pctLabel; _pctBrush = pctBrush; _barBrush = barBrush; _barPctBrush = barPctBrush;
+                _pctLabel = pctLabel; _barPctLabel = barPctLabel; _pctBrush = pctBrush; _barBrush = barBrush; _barPctBrush = barPctBrush;
 
                 var h = PropertyChanged;
                 if (h != null) h(this, new PropertyChangedEventArgs(null));

@@ -51,6 +51,8 @@
     <Reference Include="WindowsBase" />
     <Reference Include="PresentationCore" />
     <Reference Include="PresentationFramework" />
+    <Reference Include="UIAutomationClient" />
+    <Reference Include="UIAutomationTypes" />
   </ItemGroup>
   <ItemGroup>
     <ApplicationDefinition Include="App.xaml">
@@ -80,6 +82,7 @@
     <Compile Include="Services\NetworkTelemetryService.cs" />
     <Compile Include="Services\PeripheralBatteryService.cs" />
     <Compile Include="Services\SystemTelemetryService.cs" />
+    <Compile Include="Services\TaskbarLayoutProbe.cs" />
     <Compile Include="Services\WeatherService.cs" />
     <Compile Include="Services\Win32Native.cs" />
   </ItemGroup>
